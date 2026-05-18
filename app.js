@@ -182,93 +182,107 @@ function writeStoredJson(key, value) {
   }
 }
 
+const FALLBACK_ASOF = new Date().toISOString().slice(0, 10);
+
 let macroState = {
-  fedFunds: { label: "Fed Funds", value: "3.50-3.75%", trend: "2026-05-13 기준 유지", interpretation: "정책금리 동결 장기화는 성장주 할인율에는 부담, 은행 NIM에는 일부 방어 요인입니다." },
-  tenYear: { label: "10Y Treasury", value: "4.45%", trend: "2026-05-13 기준 유지", interpretation: "장기금리 재상승은 AI·소프트웨어·소형 성장주의 밸류에이션 부담을 키웁니다." },
-  cpi: { label: "CPI", value: "3.8%", trend: "2026-05-13 기준 유지", interpretation: "물가가 예상보다 끈적하면 금리 인하 기대가 늦어져 성장주에는 부담, 에너지와 방어주는 상대적으로 유리합니다." },
-  ism: { label: "Cycle/Oil", value: "WTI ~$100", trend: "2026-05-13 기준 유지", interpretation: "유가 강세는 에너지에는 우호적이지만 소비재·운송·마진 민감 업종에는 부담입니다." },
+  fedFunds: {
+    label: "Fed Funds",
+    value: "N/A",
+    trend: `${FALLBACK_ASOF} 기준 (대시보드 연결 시 자동 갱신)`,
+    interpretation: "정책금리 레벨은 성장주 할인율·은행 NIM·신용 사이클에 모두 영향을 줍니다.",
+  },
+  tenYear: {
+    label: "10Y Treasury",
+    value: "N/A",
+    trend: `${FALLBACK_ASOF} 기준 (대시보드 연결 시 자동 갱신)`,
+    interpretation: "장기금리 상승은 고PER 성장주·소형 성장주의 멀티플 부담으로 반영되는 경향이 있습니다.",
+  },
+  cpi: {
+    label: "CPI",
+    value: "N/A",
+    trend: `${FALLBACK_ASOF} 기준 (대시보드 연결 시 자동 갱신)`,
+    interpretation: "물가가 끈적하면 금리 인하 기대가 늦어져 성장주에는 부담, 인플레 헤지/에너지에는 일부 우호적일 수 있습니다.",
+  },
+  ism: {
+    label: "Cycle/Oil",
+    value: "N/A",
+    trend: `${FALLBACK_ASOF} 기준 (대시보드 연결 시 자동 갱신)`,
+    interpretation: "유가·경기 민감 변수는 에너지/원자재에는 우호적일 수 있지만 소비재·운송·마진 민감 업종에는 부담이 될 수 있습니다.",
+  },
 };
 
 const defaultMacroReports = [
   {
     name: "CPI",
-    date: "2026-04",
-    releaseDate: "2026-05-12",
-    value: "3.8%",
-    previous: "3.5%",
-    consensus: "3.6%",
-    tone: "negative",
-    verdict: "시장에 부정적",
-    reason: "2026년 4월 CPI 발표일(2026-05-12) 기준으로, 예상치 3.6%와 이전치 3.5%를 웃돌아 금리 인하 기대를 늦추는 요인으로 유지합니다.",
+    date: "N/A",
+    releaseDate: "N/A",
+    value: "N/A",
+    previous: "N/A",
+    consensus: "N/A",
+    tone: "mixed",
+    verdict: "대시보드 연결 필요",
+    reason: "로컬/오프라인 환경에서는 최신 CPI/Core CPI/PPI/고용/Fed 요약이 비어 있을 수 있습니다. `/api/dashboard` 연결 시 자동 갱신됩니다.",
   },
   {
     name: "Core CPI",
-    date: "2026-04",
-    releaseDate: "2026-05-12",
-    value: "3.2%",
-    previous: "3.1%",
-    consensus: "3.1%",
-    tone: "negative",
-    verdict: "성장주에 부담",
-    reason: "2026년 4월 Core CPI 발표일(2026-05-12) 기준으로, 근원 물가가 예상보다 높아 고PER 성장주와 장기 현금흐름 자산의 할인율 부담을 키운다는 판단을 유지합니다.",
-  },
-  {
-    name: "PPI",
-    date: "2026-04",
-    releaseDate: "2026-05-11",
-    value: "2.9%",
-    previous: "2.6%",
-    consensus: "2.7%",
-    tone: "negative",
-    verdict: "마진에 부담",
-    reason: "2026년 4월 PPI 발표일(2026-05-11) 기준으로, 생산자물가 상승은 원가와 마진 압박으로 이어질 수 있어 가격 전가력이 약한 소비재·산업재에는 부담이라는 판단을 유지합니다.",
-  },
-  {
-    name: "Nonfarm Payrolls",
-    date: "2026-04",
-    releaseDate: "2026-05-08",
-    value: "214K",
-    previous: "188K",
-    consensus: "175K",
+    date: "N/A",
+    releaseDate: "N/A",
+    value: "N/A",
+    previous: "N/A",
+    consensus: "N/A",
     tone: "mixed",
-    verdict: "해석 엇갈림",
-    reason: "2026년 4월 고용보고서 발표일(2026-05-08) 기준으로, 강한 고용은 침체 우려를 낮추지만 임금·서비스 물가 압력을 남깁니다.",
+    verdict: "대시보드 연결 필요",
+    reason: "근원 물가는 금리 경로와 성장주 할인율에 직접적인 영향을 주므로, 최신 관측치를 우선 반영합니다(대시보드 자동 갱신).",
   },
   {
-    name: "FOMC",
-    date: "2026-05",
-    releaseDate: "2026-05-06",
-    value: "3.50-3.75%",
-    previous: "3.50-3.75%",
-    consensus: "동결",
+    name: "PPI (Index YoY)",
+    date: "N/A",
+    releaseDate: "N/A",
+    value: "N/A",
+    previous: "N/A",
+    consensus: "N/A",
     tone: "mixed",
-    verdict: "동결 장기화",
-    reason: "FOMC 발표일(2026-05-06) 기준으로, 동결 자체는 예상과 같지만 물가 재상승으로 인하 시점이 늦어질 수 있어 은행에는 일부 방어적, 장기 성장주에는 부담이라는 판단을 유지합니다.",
+    verdict: "대시보드 연결 필요",
+    reason: "PPI는 원가 압력/마진 전망과 연결해 해석합니다(대시보드 자동 갱신).",
+  },
+  {
+    name: "Unemployment Rate",
+    date: "N/A",
+    releaseDate: "N/A",
+    value: "N/A",
+    previous: "N/A",
+    consensus: "N/A",
+    tone: "mixed",
+    verdict: "대시보드 연결 필요",
+    reason: "고용은 연착륙/침체 확률과 소비 여력을 가늠하는 핵심 지표입니다(대시보드 자동 갱신).",
+  },
+  {
+    name: "Fed Funds",
+    date: "N/A",
+    releaseDate: "N/A",
+    value: "N/A",
+    previous: "N/A",
+    consensus: "N/A",
+    tone: "mixed",
+    verdict: "대시보드 연결 필요",
+    reason: "정책금리 레벨과 경로는 external environment(금리 민감도·정책 영향) 점수에 연결됩니다.",
   },
 ];
 
 const defaultMarketNews = [
   {
-    title: "Hot inflation data keeps pressure on rate-sensitive growth stocks",
-    titleKo: "물가 재가열로 금리민감 성장주 부담 지속",
-    source: "전일 시장 요약",
-    published: "2026-05-13",
+    title: "Market news loads from /api/news?type=market",
+    titleKo: "시장 뉴스는 /api/news?type=market 에서 최신 자동 갱신됩니다.",
+    source: "Fallback",
+    published: FALLBACK_ASOF,
     url: "#",
     image: "",
   },
   {
-    title: "Energy remains relatively strong as oil shock supports sector rotation",
-    titleKo: "유가 충격 속 에너지 섹터 상대 강세 유지",
-    source: "전일 시장 요약",
-    published: "2026-05-13",
-    url: "#",
-    image: "",
-  },
-  {
-    title: "AI earnings leadership offsets some macro pressure in mega-cap technology",
-    titleKo: "AI 실적 기대가 대형 기술주의 매크로 부담 일부 상쇄",
-    source: "전일 시장 요약",
-    published: "2026-05-13",
+    title: "If news is unavailable, focus on indices, rates, and sector rotation",
+    titleKo: "뉴스 소스가 막히면 지수·금리·섹터 순환(대시보드) 중심으로 해석합니다.",
+    source: "Fallback",
+    published: FALLBACK_ASOF,
     url: "#",
     image: "",
   },
@@ -285,122 +299,11 @@ const marketNewsCategories = [
 
 const defaultMarketNewsByCategory = {
   all: defaultMarketNews,
-  economy: [
-    {
-      title: "Inflation and yields remain the main macro pressure points for equities",
-      titleKo: "물가와 국채금리가 주식시장 핵심 압박 요인으로 유지",
-      source: "전일 경제 요약",
-      published: "2026-05-13",
-      url: "#",
-      image: "",
-    },
-    {
-      title: "Jobs data keeps soft-landing hopes alive while delaying rate-cut confidence",
-      titleKo: "고용 지표는 연착륙 기대를 살리지만 금리인하 확신은 지연",
-      source: "전일 경제 요약",
-      published: "2026-05-13",
-      url: "#",
-      image: "",
-    },
-    {
-      title: "Fed path stays data-dependent after sticky price reports",
-      titleKo: "끈적한 물가 지표 이후 연준 경로는 데이터 의존 흐름 지속",
-      source: "전일 경제 요약",
-      published: "2026-05-13",
-      url: "#",
-      image: "",
-    },
-  ],
-  finance: [
-    {
-      title: "Higher yields support bank income but credit risk keeps valuation capped",
-      titleKo: "높은 금리는 은행 이자수익에 우호적이나 신용 리스크가 밸류에이션을 제한",
-      source: "전일 금융 요약",
-      published: "2026-05-13",
-      url: "#",
-      image: "",
-    },
-    {
-      title: "Regional banks remain sensitive to deposit costs and commercial real estate",
-      titleKo: "지역은행은 예금 비용과 상업용 부동산 리스크에 민감",
-      source: "전일 금융 요약",
-      published: "2026-05-13",
-      url: "#",
-      image: "",
-    },
-    {
-      title: "Capital markets activity helps brokers while rate volatility stays high",
-      titleKo: "자본시장 활동은 브로커리지에 우호적이나 금리 변동성은 높게 유지",
-      source: "전일 금융 요약",
-      published: "2026-05-13",
-      url: "#",
-      image: "",
-    },
-  ],
-  technology: [
-    defaultMarketNews[2],
-    {
-      title: "Semiconductor leadership remains tied to AI capex and earnings guidance",
-      titleKo: "반도체 주도력은 AI 설비투자와 실적 가이던스에 좌우",
-      source: "전일 기술 요약",
-      published: "2026-05-13",
-      url: "#",
-      image: "",
-    },
-    {
-      title: "Long-duration software names stay vulnerable to higher discount rates",
-      titleKo: "장기 성장 소프트웨어주는 높은 할인율에 취약",
-      source: "전일 기술 요약",
-      published: "2026-05-13",
-      url: "#",
-      image: "",
-    },
-  ],
-  energy: [
-    defaultMarketNews[1],
-    {
-      title: "Oil-sensitive equities keep defensive appeal during inflation scares",
-      titleKo: "유가 민감주는 인플레 우려 구간에서 방어 매력을 유지",
-      source: "전일 에너지 요약",
-      published: "2026-05-13",
-      url: "#",
-      image: "",
-    },
-    {
-      title: "Refining margins and policy headlines remain key swing factors",
-      titleKo: "정제마진과 정책 헤드라인이 에너지주의 핵심 변동 요인",
-      source: "전일 에너지 요약",
-      published: "2026-05-13",
-      url: "#",
-      image: "",
-    },
-  ],
-  healthcare: [
-    {
-      title: "Healthcare holds defensive appeal but policy risk remains stock-specific",
-      titleKo: "헬스케어는 방어 매력이 있으나 정책 리스크는 종목별로 차별화",
-      source: "전일 헬스케어 요약",
-      published: "2026-05-13",
-      url: "#",
-      image: "",
-    },
-    {
-      title: "Biotech sentiment depends on funding conditions and trial catalysts",
-      titleKo: "바이오테크 심리는 자금조달 환경과 임상 이벤트에 좌우",
-      source: "전일 헬스케어 요약",
-      published: "2026-05-13",
-      url: "#",
-      image: "",
-    },
-    {
-      title: "Managed care names remain exposed to medical cost trends",
-      titleKo: "관리의료주는 의료비 추세에 계속 노출",
-      source: "전일 헬스케어 요약",
-      published: "2026-05-13",
-      url: "#",
-      image: "",
-    },
-  ],
+  economy: defaultMarketNews,
+  finance: defaultMarketNews,
+  technology: defaultMarketNews,
+  energy: defaultMarketNews,
+  healthcare: defaultMarketNews,
 };
 
 const MACRO_REPORT_STORAGE_KEY = "hojae.macroReports.releaseDate.v1";
@@ -1191,47 +1094,50 @@ function factorNarrative(key, company, scores) {
   const apiReval = getCachedRevaluation(company.ticker);
   const apiEvidence = apiReval && apiReval.evidenceByFactor ? apiReval.evidenceByFactor[key] : null;
   const evidenceHeadline = Array.isArray(apiEvidence) && apiEvidence.length ? `헤드라인: ${apiEvidence[0]}` : "";
+  const apiImpact = apiReval && apiReval.scoreImpact && apiReval.scoreImpact.scores ? apiReval.scoreImpact : null;
+  const delta = apiImpact ? Number(apiImpact.scores?.[key] || 0) : 0;
+  const deltaText = apiImpact && delta ? `이번 재평가 조정 ${delta > 0 ? "+" : ""}${delta}` : "";
   const positive = narrative.positives[0] || evidenceHeadline || latestRevaluationNotes[company.ticker] || company.profile;
   const negative = narrative.negatives[0] || "금리와 섹터 흐름은 점수의 할인 요인입니다.";
   const map = {
     growth: {
-      evidence: [positive, `가이던스 ${scores.guidance}점과 섹터 모멘텀 ${scores.sectorMomentum}점이 성장 점수의 확인 지표입니다.`],
+      evidence: [positive, `${deltaText || `가이던스 ${scores.guidance}점과 섹터 모멘텀 ${scores.sectorMomentum}점이 성장 점수의 확인 지표입니다.`}`],
       conflict: `${negative} 그래서 성장 스토리가 있어도 수요 확인과 마진 동반 여부를 같이 봅니다.`,
     },
     profitability: {
-      evidence: [narrative.positives[1] || positive, `수익성 ${scores.profitability}점은 마진 방어력과 비용 통제 신호를 같이 반영합니다.`],
+      evidence: [narrative.positives[1] || positive, `${deltaText || `수익성 ${scores.profitability}점은 마진 방어력과 비용 통제 신호를 같이 반영합니다.`}`],
       conflict: `${negative} 매출 성장이 좋아도 비용 증가나 전망 하향이 나오면 수익성 점수는 내려갑니다.`,
     },
     fundamentals: {
-      evidence: [positive, `펀더멘탈은 현금흐름, 경쟁 우위, 재무 체력, 반복매출 성격을 함께 봅니다.`],
+      evidence: [positive, `${deltaText || `펀더멘탈은 현금흐름, 경쟁 우위, 재무 체력, 반복매출 성격을 함께 봅니다.`}`],
       conflict: `${narrative.conflict} 좋은 뉴스가 단기 이벤트인지 구조적 체력 개선인지를 나눠 반영했습니다.`,
     },
     guidance: {
-      evidence: [getLatestRevaluationNote(company) || positive, `경영진 전망, 실적 발표, 공시, 최근 수요 뉴스가 가이던스 점수의 직접 근거입니다.`],
+      evidence: [getLatestRevaluationNote(company) || positive, `${deltaText || `경영진 전망, 실적 발표, 공시, 최근 수요 뉴스가 가이던스 점수의 직접 근거입니다.`}`],
       conflict: `${negative} 긍정 뉴스와 부정 뉴스가 상충하면 다음 분기 가시성에 더 큰 영향을 주는 쪽을 우선했습니다.`,
     },
     companyRisk: {
-      evidence: [negative, `리스크 점수는 높을수록 부담이며 composite score에서는 100점에서 차감됩니다.`],
+      evidence: [negative, `${deltaText || `리스크 점수는 높을수록 부담이며 composite score에서는 100점에서 차감됩니다.`}`],
       conflict: `${positive} 다만 긍정 뉴스가 있어도 규제, 밸류에이션, 재무 부담이 크면 리스크 할인은 남깁니다.`,
     },
     macroRegime: {
-      evidence: [`${macroState.cpi.label} ${macroState.cpi.value}, ${macroState.tenYear.label} ${macroState.tenYear.value}, ${macroState.ism.label} ${macroState.ism.value}를 종목 민감도에 매핑했습니다.`, positive],
+      evidence: [`${macroState.cpi.label} ${macroState.cpi.value}, ${macroState.tenYear.label} ${macroState.tenYear.value}, ${macroState.ism.label} ${macroState.ism.value}를 종목 민감도에 매핑했습니다. ${deltaText}`.trim(), positive],
       conflict: `${narrative.conflict} 특히 회사 뉴스와 매크로 방향이 반대일 때는 외부 환경 점수를 독립적으로 낮춥니다.`,
     },
     rateSensitivity: {
-      evidence: [`듀레이션 민감도 ${company.sensitivity.duration.toFixed(2)}와 10년물 ${macroState.tenYear.value}를 반영했습니다.`, `금리 민감도 점수 ${scores.rateSensitivity}점은 높을수록 현재 금리 환경을 잘 견딘다는 뜻입니다.`],
+      evidence: [`듀레이션 민감도 ${company.sensitivity.duration.toFixed(2)}와 10년물 ${macroState.tenYear.value}를 반영했습니다. ${deltaText}`.trim(), `금리 민감도 점수 ${scores.rateSensitivity}점은 높을수록 현재 금리 환경을 잘 견딘다는 뜻입니다.`],
       conflict: company.sensitivity.duration > 0.7 ? "장기 성장주는 좋은 실적 뉴스가 나와도 금리 상승이 멀티플을 압박해 점수 상승을 제한합니다." : "금리 상승이 모든 종목에 악재는 아닙니다. 은행·에너지·현금흐름 우량주는 상대적으로 방어적일 수 있습니다.",
     },
     policyImpact: {
-      evidence: [`정책 민감도 ${company.sensitivity.policy.toFixed(2)}와 업종별 규제·보조금·정부 지출 뉴스를 반영했습니다.`, narrative.negatives[1] || negative],
+      evidence: [`정책 민감도 ${company.sensitivity.policy.toFixed(2)}와 업종별 규제·보조금·정부 지출 뉴스를 반영했습니다. ${deltaText}`.trim(), narrative.negatives[1] || negative],
       conflict: "정책은 호재와 악재가 동시에 존재할 수 있어, 수요를 키우는 정책과 규제를 강화하는 정책을 분리해 보수적으로 반영했습니다.",
     },
     sectorMomentum: {
-      evidence: [`메인 섹터 그래프에서 ${company.sector} 관련 상대강도와 동종 업종 뉴스 흐름을 반영했습니다.`, `현재 섹터 모멘텀은 ${scores.sectorMomentum}점으로 ${scoreBandText(scores.sectorMomentum)} 구간입니다.`],
+      evidence: [`메인 섹터 그래프에서 ${company.sector} 관련 상대강도와 동종 업종 뉴스 흐름을 반영했습니다. ${deltaText}`.trim(), `현재 섹터 모멘텀은 ${scores.sectorMomentum}점으로 ${scoreBandText(scores.sectorMomentum)} 구간입니다.`],
       conflict: "개별 기업 뉴스가 좋아도 같은 섹터에서 자금이 빠지면 단기 점수 상승은 제한됩니다. 반대로 섹터 자금 유입은 약한 기업 뉴스 일부를 완충할 수 있습니다.",
     },
     cycleFit: {
-      evidence: [`경기 민감도 ${company.sensitivity.cyclical.toFixed(2)}와 현재 물가·유가·소비·제조업 흐름을 연결했습니다.`, getLatestRevaluationNote(company) || positive],
+      evidence: [`경기 민감도 ${company.sensitivity.cyclical.toFixed(2)}와 현재 물가·유가·소비·제조업 흐름을 연결했습니다. ${deltaText}`.trim(), getLatestRevaluationNote(company) || positive],
       conflict: "현재 경기 국면과 사업모델이 맞으면 뉴스 반영 속도를 높이고, 어긋나면 좋은 뉴스라도 지속성을 낮게 봅니다.",
     },
   };
@@ -2519,49 +2425,96 @@ function applyRevaluation() {
   const revision = ensureRevision(company.ticker);
   const shouldApplyCompany = !revision.applied.companyGuidance;
   const shouldApplyMacro = !revision.applied.macroRates;
+  const apiReval = getCachedRevaluation(company.ticker);
+  const apiImpact = apiReval && apiReval.scoreImpact && apiReval.scoreImpact.scores ? apiReval.scoreImpact : null;
+  const impactScores = apiImpact ? apiImpact.scores : null;
 
   if (shouldApplyCompany) {
-    const scenario = companyEventImpact(company);
+    const base = { ...company.scores };
     const next = { ...company.scores };
-    Object.entries(scenario.impact).forEach(([key, delta]) => {
-      next[key] = clamp(company.scores[key] + delta);
-    });
-    mergeScores(company, next, companyFactorKeys);
-    revision.applied.companyGuidance = true;
-    revision.events = [
-      {
-        ...eventTemplates.company,
-        summary: scenario.summary,
-        date: new Date().toISOString().slice(0, 10),
-        title: `${company.ticker} ${eventTemplates.company.title}`,
-      },
-      ...revision.events,
-    ];
+    if (impactScores) {
+      companyFactorKeys.forEach((key) => {
+        const delta = Number(impactScores[key] || 0);
+        next[key] = clamp(base[key] + delta);
+      });
+      const summary =
+        (apiImpact.reasons && apiImpact.reasons[0]) ||
+        `${company.name} 최신 헤드라인/가이던스 근거로 company factors 점수를 조정했습니다.`;
+      mergeScores(company, next, companyFactorKeys);
+      revision.applied.companyGuidance = true;
+      revision.events = [
+        {
+          ...eventTemplates.company,
+          summary,
+          date: new Date().toISOString().slice(0, 10),
+          title: `${company.ticker} ${eventTemplates.company.title}`,
+        },
+        ...revision.events,
+      ];
+    } else {
+      const scenario = companyEventImpact(company);
+      Object.entries(scenario.impact).forEach(([key, delta]) => {
+        next[key] = clamp(base[key] + delta);
+      });
+      mergeScores(company, next, companyFactorKeys);
+      revision.applied.companyGuidance = true;
+      revision.events = [
+        {
+          ...eventTemplates.company,
+          summary: scenario.summary,
+          date: new Date().toISOString().slice(0, 10),
+          title: `${company.ticker} ${eventTemplates.company.title}`,
+        },
+        ...revision.events,
+      ];
+    }
   }
 
   if (shouldApplyMacro) {
-    const sector = sectors.find((item) => company.sector.includes(item.name) || item.name.includes(company.sector.split(" ")[0]));
-    const rateShock = company.sensitivity.duration > 0.75 ? -4 : company.sensitivity.duration < 0 ? 3 : -1;
-    const cycleBoost = company.sensitivity.cyclical > 0.65 ? 3 : 1;
-    const policyMove = company.sensitivity.policy > 0.7 ? -2 : 1;
-    const next = {
-      ...company.scores,
-      macroRegime: clamp(company.scores.macroRegime + cycleBoost),
-      rateSensitivity: clamp(company.scores.rateSensitivity + rateShock),
-      policyImpact: clamp(company.scores.policyImpact + policyMove),
-      sectorMomentum: clamp(company.scores.sectorMomentum + ((sector?.relative || 55) > 65 ? 2 : -1)),
-      cycleFit: clamp(company.scores.cycleFit + cycleBoost + rateShock / 2),
-    };
-    mergeScores(company, next, environmentFactorKeys);
-    revision.applied.macroRates = true;
-    revision.events = [
-      {
-        ...eventTemplates.macro,
-        date: new Date().toISOString().slice(0, 10),
-        title: `${company.ticker} ${eventTemplates.macro.title}`,
-      },
-      ...revision.events,
-    ];
+    const base = { ...company.scores };
+    if (impactScores) {
+      const next = { ...company.scores };
+      environmentFactorKeys.forEach((key) => {
+        const delta = Number(impactScores[key] || 0);
+        next[key] = clamp(base[key] + delta);
+      });
+      mergeScores(company, next, environmentFactorKeys);
+      revision.applied.macroRates = true;
+      revision.events = [
+        {
+          ...eventTemplates.macro,
+          date: new Date().toISOString().slice(0, 10),
+          title: `${company.ticker} ${eventTemplates.macro.title}`,
+          summary:
+            (apiImpact.reasons && apiImpact.reasons[1]) ||
+            "매크로·금리·섹터 상대강도(대시보드) 기반으로 external environment 점수를 조정했습니다.",
+        },
+        ...revision.events,
+      ];
+    } else {
+      const sector = sectors.find((item) => company.sector.includes(item.name) || item.name.includes(company.sector.split(" ")[0]));
+      const rateShock = company.sensitivity.duration > 0.75 ? -4 : company.sensitivity.duration < 0 ? 3 : -1;
+      const cycleBoost = company.sensitivity.cyclical > 0.65 ? 3 : 1;
+      const policyMove = company.sensitivity.policy > 0.7 ? -2 : 1;
+      const next = {
+        ...company.scores,
+        macroRegime: clamp(company.scores.macroRegime + cycleBoost),
+        rateSensitivity: clamp(company.scores.rateSensitivity + rateShock),
+        policyImpact: clamp(company.scores.policyImpact + policyMove),
+        sectorMomentum: clamp(company.scores.sectorMomentum + ((sector?.relative || 55) > 65 ? 2 : -1)),
+        cycleFit: clamp(company.scores.cycleFit + cycleBoost + rateShock / 2),
+      };
+      mergeScores(company, next, environmentFactorKeys);
+      revision.applied.macroRates = true;
+      revision.events = [
+        {
+          ...eventTemplates.macro,
+          date: new Date().toISOString().slice(0, 10),
+          title: `${company.ticker} ${eventTemplates.macro.title}`,
+        },
+        ...revision.events,
+      ];
+    }
   }
 
   render();

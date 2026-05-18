@@ -200,6 +200,142 @@ def pick_top_titles(items, sentiment, limit=2):
     return picked
 
 
+def parse_percent(value):
+    if value is None:
+        return None
+    text = str(value).strip()
+    if not text or text.upper() == "N/A":
+        return None
+    match = re.search(r"(-?\d+(?:\.\d+)?)", text)
+    if not match:
+        return None
+    try:
+        return float(match.group(1))
+    except Exception:
+        return None
+
+
+def best_sector_match(company_sector, sector_strength):
+    if not company_sector or not isinstance(sector_strength, dict):
+        return None
+    items = sector_strength.get("items") or []
+    if not isinstance(items, list):
+        return None
+    sector_text = (company_sector or "").lower()
+    sector_words = {w for w in re.split(r"[^a-z0-9]+", sector_text) if w}
+    best = None
+    best_score = -1
+    for item in items:
+        name = (item.get("name") or "").lower()
+        if not name:
+            continue
+        name_words = {w for w in re.split(r"[^a-z0-9]+", name) if w}
+        overlap = len(sector_words.intersection(name_words))
+        contains = 2 if (name in sector_text or sector_text in name) else 0
+        score = overlap * 3 + contains
+        if score > best_score:
+            best_score = score
+            best = item
+    return best
+
+
+def compute_revaluation_impact(ticker, name, sector, company_news, related_news, macro_state, sector_strength):
+    # Default: no change unless we have usable signals.
+    impact = {
+        "scores": {  # deltas (+/-)
+            "growth": 0,
+            "profitability": 0,
+            "fundamentals": 0,
+            "guidance": 0,
+            "companyRisk": 0,
+            "macroRegime": 0,
+            "rateSensitivity": 0,
+            "policyImpact": 0,
+            "sectorMomentum": 0,
+            "cycleFit": 0,
+        },
+        "reasons": [],
+        "dataStatus": {"news": "ok", "macro": "ok", "sector": "ok"},
+    }
+
+    titles = []
+    for item in (company_news or [])[:10]:
+        if isinstance(item, dict) and item.get("title"):
+            titles.append(item["title"])
+    for item in (related_news or [])[:8]:
+        if isinstance(item, dict) and item.get("title"):
+            titles.append(item["title"])
+
+    if not titles:
+        impact["dataStatus"]["news"] = "unavailable"
+        impact["reasons"].append("뉴스 소스 접근 제한으로 회사/섹터 헤드라인 기반 점수 조정은 보류했습니다.")
+    else:
+        pos = sum(1 for t in titles if classify_headline(t) == "positive")
+        neg = sum(1 for t in titles if classify_headline(t) == "negative")
+        if pos > neg:
+            impact["scores"]["growth"] += 2
+            impact["scores"]["guidance"] += 2
+            impact["scores"]["profitability"] += 1
+            impact["scores"]["companyRisk"] -= 1
+            impact["reasons"].append(f"최근 헤드라인에서 긍정({pos})이 부정({neg})보다 많아 성장/가이던스 점수를 우호적으로 조정했습니다.")
+        elif neg > pos:
+            impact["scores"]["growth"] -= 2
+            impact["scores"]["guidance"] -= 2
+            impact["scores"]["profitability"] -= 1
+            impact["scores"]["companyRisk"] += 2
+            impact["reasons"].append(f"최근 헤드라인에서 부정({neg})이 긍정({pos})보다 많아 성장/가이던스 점수를 보수적으로 조정했습니다.")
+        elif pos and neg:
+            impact["scores"]["guidance"] -= 1
+            impact["scores"]["companyRisk"] += 1
+            impact["reasons"].append("긍정/부정 헤드라인이 혼재해 상충 리스크를 반영(가이던스/리스크 중심)했습니다.")
+
+    ten = None
+    cpi = None
+    if isinstance(macro_state, dict):
+        ten = parse_percent((macro_state.get("tenYear") or {}).get("value"))
+        cpi = parse_percent((macro_state.get("cpi") or {}).get("value"))
+    if ten is None and cpi is None:
+        impact["dataStatus"]["macro"] = "unavailable"
+        impact["reasons"].append("매크로(FRED) 값이 비어 있어 금리/물가 기반 외부환경 조정은 중립 처리했습니다.")
+    else:
+        if ten is not None:
+            # High long-rates generally tighten financial conditions.
+            if ten >= 4.75:
+                impact["scores"]["macroRegime"] -= 2
+                impact["scores"]["rateSensitivity"] -= 2
+                impact["reasons"].append(f"10년물 {ten:.2f}% 수준은 장기 성장 프리미엄에 부담으로 외부환경 점수를 보수적으로 조정했습니다.")
+            elif ten <= 3.75:
+                impact["scores"]["macroRegime"] += 2
+                impact["scores"]["rateSensitivity"] += 2
+                impact["reasons"].append(f"10년물 {ten:.2f}% 수준은 할인율 부담 완화 신호로 외부환경 점수를 우호적으로 조정했습니다.")
+        if cpi is not None and cpi >= 3.5:
+            impact["scores"]["macroRegime"] -= 1
+            impact["reasons"].append(f"CPI YoY {cpi:.2f}%는 디스인플레 속도 둔화 가능성을 시사해 외부환경을 소폭 할인했습니다.")
+
+    matched = best_sector_match(sector, sector_strength)
+    if not matched or matched.get("relative") is None:
+        impact["dataStatus"]["sector"] = "unavailable"
+    else:
+        rel = matched.get("relative") or 55
+        if rel >= 68:
+            impact["scores"]["sectorMomentum"] += 2
+            impact["scores"]["cycleFit"] += 1
+            impact["reasons"].append(f"섹터 상대강도({matched.get('name')}) {rel}점이 강세 구간이라 섹터 모멘텀을 우호적으로 조정했습니다.")
+        elif rel <= 45:
+            impact["scores"]["sectorMomentum"] -= 2
+            impact["scores"]["cycleFit"] -= 1
+            impact["reasons"].append(f"섹터 상대강도({matched.get('name')}) {rel}점이 약세 구간이라 섹터 모멘텀을 보수적으로 조정했습니다.")
+
+    # Guardrails: keep deltas bounded.
+    for key, delta in list(impact["scores"].items()):
+        impact["scores"][key] = max(-6, min(6, int(delta)))
+
+    # Provide a concise, UI-friendly summary.
+    if not impact["reasons"]:
+        impact["reasons"].append("최신 데이터 접근 상황을 고려해 점수는 중립 유지했습니다.")
+    return impact
+
+
 def build_revaluation_narrative(ticker, name, sector, company_news, related_news, macro_state, sector_strength, indices_summary):
     all_news = list(company_news or []) + list(related_news or [])
     positives = pick_top_titles(company_news, "positive", limit=2)
@@ -239,10 +375,13 @@ def build_revaluation_narrative(ticker, name, sector, company_news, related_news
     if indices_summary:
         note_lines.append(f"- 시장: {indices_summary}")
 
+    impact = compute_revaluation_impact(ticker, name, sector, company_news, related_news, macro_state, sector_strength)
+
     return {
         "note": "\n".join(note_lines),
         "narrative": {"positives": [positive_text, *positives[1:]], "negatives": [negative_text, *negatives[1:]], "conflict": conflict},
         "evidenceByFactor": evidence,
+        "scoreImpact": impact,
     }
 
 
