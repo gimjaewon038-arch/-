@@ -176,14 +176,23 @@ FACTOR_KEYWORDS = {
 
 def extract_factor_evidence(items, max_items=2):
     buckets = {key: [] for key in FACTOR_KEYWORDS.keys()}
+    seen = set()
     for item in items or []:
         title = item.get("title", "") if isinstance(item, dict) else ""
+        if not title:
+            continue
+        if title in seen:
+            continue
+        seen.add(title)
         lower = title.lower()
+        tone = classify_headline(title)
+        prefix = {"positive": "긍정", "negative": "부정", "mixed": "혼재"}.get(tone, "중립")
+        labeled = f"{prefix}: {title}"
         for factor, keywords in FACTOR_KEYWORDS.items():
             if len(buckets[factor]) >= max_items:
                 continue
             if any(keyword.lower() in lower for keyword in keywords):
-                buckets[factor].append(title)
+                buckets[factor].append(labeled)
     return buckets
 
 
@@ -333,6 +342,9 @@ def compute_revaluation_impact(ticker, name, sector, company_news, related_news,
     # Provide a concise, UI-friendly summary.
     if not impact["reasons"]:
         impact["reasons"].append("최신 데이터 접근 상황을 고려해 점수는 중립 유지했습니다.")
+    deltas = [f"{k} {v:+d}" for k, v in impact["scores"].items() if int(v)]
+    if deltas:
+        impact["reasons"].append("점수 델타(재평가 반영): " + ", ".join(deltas))
     return impact
 
 
