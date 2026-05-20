@@ -27,6 +27,11 @@
           </div>
         </button>
 
+        <button id="myPageNav" class="sidebar-action" type="button">
+          <span aria-hidden="true">★</span>
+          내 페이지
+        </button>
+
         <label class="search-field">
           <span>회사 검색</span>
           <input id="companySearch" type="search" placeholder="엔비디아, NVDA, 반도체" autocomplete="off" />
@@ -166,6 +171,10 @@
               <span aria-hidden="true">●</span>
               재평가 반영
             </button>
+            <button id="saveTickerButton" class="button secondary" type="button">
+              <span aria-hidden="true">☆</span>
+              저장
+            </button>
           </div>
           </header>
 
@@ -247,13 +256,82 @@
           </article>
           </section>
         </section>
+
+        <section id="myPage" class="page-section hidden">
+          <header class="topbar">
+            <div>
+              <span class="eyebrow">My Watchlist</span>
+              <h1>내 페이지</h1>
+              <p>저장한 종목을 폴더별로 모아 보고, 관심 종목의 점수와 설명을 빠르게 다시 열 수 있습니다.</p>
+            </div>
+            <div class="topbar-actions">
+              <button id="myPageNewFolderButton" class="button secondary" type="button">
+                <span aria-hidden="true">＋</span>
+                폴더 생성
+              </button>
+            </div>
+          </header>
+
+          <section class="my-page-layout">
+            <article class="module saved-folder-panel">
+              <div class="module-heading">
+                <div>
+                  <span class="eyebrow">Folders</span>
+                  <h2>저장 폴더</h2>
+                </div>
+              </div>
+              <div class="folder-create-inline">
+                <input id="myPageFolderName" type="text" placeholder="새 폴더 이름" />
+                <button id="myPageInlineFolderButton" type="button">생성</button>
+              </div>
+              <div id="savedFolderList" class="saved-folder-list"></div>
+            </article>
+
+            <article class="module saved-company-panel">
+              <div class="module-heading">
+                <div>
+                  <span class="eyebrow">Saved Stocks</span>
+                  <h2 id="savedFolderTitle">저장 종목</h2>
+                </div>
+                <span id="savedFolderCount" class="pill"></span>
+              </div>
+              <div id="savedCompanyList" class="saved-company-list"></div>
+            </article>
+          </section>
+        </section>
       </main>
+    </div>
+
+    <div id="saveModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="saveModalTitle">
+      <div class="save-modal">
+        <div class="module-heading">
+          <div>
+            <span class="eyebrow">Save Stock</span>
+            <h2 id="saveModalTitle">종목 저장</h2>
+          </div>
+          <button id="saveModalClose" class="icon-button modal-close" type="button" aria-label="저장 창 닫기">×</button>
+        </div>
+        <p id="saveModalCompany" class="save-modal-company"></p>
+        <label class="save-field">
+          <span>저장할 폴더 선택</span>
+          <select id="saveFolderSelect"></select>
+        </label>
+        <label class="save-field">
+          <span>새 폴더 생성</span>
+          <input id="saveFolderName" type="text" placeholder="예: AI 성장주, 헬스케어, 장기 관심" />
+        </label>
+        <p id="saveModalHint" class="save-modal-hint"></p>
+        <div class="modal-actions">
+          <button id="saveModalCancel" class="button secondary" type="button">취소</button>
+          <button id="saveModalSubmit" class="button primary" type="button">저장</button>
+        </div>
+      </div>
     </div>
 
     <footer class="disclaimer">
       호재야호재는 투자 판단 보조용 정보 도구이며, 투자 자문이나 매수·매도 추천이 아닙니다. 홈 화면과 점수는 최신 뉴스·공시·매크로 흐름을 불러와 갱신합니다.
     </footer>
 
-    <script src="./app.js?v=20260520-full-refresh-1"></script>
+    <script src="./app.js?v=20260520-saved-folders-2"></script>
   </body>
 </html>

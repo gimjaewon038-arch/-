@@ -910,6 +910,8 @@ let selectedPriceRange = "3M";
 let activeHomeFilter = "all";
 let activeMarketNewsCategory = "all";
 let marketNewsWarmStarted = false;
+let savedFolders = readStoredJson("hojae.savedFolders.v1", null);
+let activeSavedFolderId = "";
 const companyFactorKeys = ["growth", "profitability", "fundamentals", "guidance", "companyRisk"];
 const environmentFactorKeys = ["macroRegime", "rateSensitivity", "policyImpact", "sectorMomentum", "cycleFit"];
 const homeFilters = [
@@ -929,6 +931,8 @@ const priceRangeOptions = [
   ["1Y", "년"],
 ];
 
+const SAVED_FOLDERS_STORAGE_KEY = "hojae.savedFolders.v1";
+
 function clamp(score) {
   return Math.max(0, Math.min(100, Math.round(score)));
 }
@@ -936,6 +940,89 @@ function clamp(score) {
 function getCompany(ticker = selectedTicker) {
   return companies.find((company) => company.ticker === ticker) || companies[0];
 }
+
+function makeFolderId(name) {
+  const base = String(name || "folder")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9가-힣]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 32);
+  return `${base || "folder"}-${Date.now().toString(36)}`;
+}
+
+function normalizeSavedFolders(value) {
+  const folders = Array.isArray(value?.folders) ? value.folders : [];
+  const normalized = folders
+    .map((folder) => ({
+      id: folder.id || makeFolderId(folder.name || "관심종목"),
+      name: String(folder.name || "관심종목").trim() || "관심종목",
+      tickers: [...new Set((Array.isArray(folder.tickers) ? folder.tickers : []).map((ticker) => String(ticker).toUpperCase()).filter(Boolean))],
+      createdAt: folder.createdAt || new Date().toISOString(),
+      updatedAt: folder.updatedAt || new Date().toISOString(),
+    }))
+    .filter((folder) => folder.name);
+  return { folders: normalized };
+}
+
+function persistSavedFolders() {
+  savedFolders = normalizeSavedFolders(savedFolders);
+  writeStoredJson(SAVED_FOLDERS_STORAGE_KEY, savedFolders);
+}
+
+function getSavedFolder(folderId = activeSavedFolderId) {
+  return savedFolders.folders.find((folder) => folder.id === folderId) || savedFolders.folders[0] || null;
+}
+
+function createSavedFolder(name) {
+  const cleanName = String(name || "").trim();
+  if (!cleanName) return null;
+  const existing = savedFolders.folders.find((folder) => folder.name.toLowerCase() === cleanName.toLowerCase());
+  if (existing) {
+    activeSavedFolderId = existing.id;
+    return existing;
+  }
+  const now = new Date().toISOString();
+  const folder = { id: makeFolderId(cleanName), name: cleanName, tickers: [], createdAt: now, updatedAt: now };
+  savedFolders.folders.push(folder);
+  activeSavedFolderId = folder.id;
+  persistSavedFolders();
+  return folder;
+}
+
+function saveTickerToFolder(ticker, folderId) {
+  const folder = getSavedFolder(folderId);
+  if (!folder || !ticker) return false;
+  const normalizedTicker = String(ticker).toUpperCase();
+  if (!folder.tickers.includes(normalizedTicker)) {
+    folder.tickers.push(normalizedTicker);
+    folder.updatedAt = new Date().toISOString();
+    persistSavedFolders();
+  }
+  activeSavedFolderId = folder.id;
+  return true;
+}
+
+function removeTickerFromFolder(ticker, folderId) {
+  const folder = getSavedFolder(folderId);
+  if (!folder) return;
+  folder.tickers = folder.tickers.filter((item) => item !== ticker);
+  folder.updatedAt = new Date().toISOString();
+  persistSavedFolders();
+}
+
+function deleteSavedFolder(folderId) {
+  savedFolders.folders = savedFolders.folders.filter((folder) => folder.id !== folderId);
+  if (activeSavedFolderId === folderId) activeSavedFolderId = savedFolders.folders[0]?.id || "";
+  persistSavedFolders();
+}
+
+function isTickerSaved(ticker) {
+  return savedFolders.folders.some((folder) => folder.tickers.includes(ticker));
+}
+
+savedFolders = normalizeSavedFolders(savedFolders);
+activeSavedFolderId = savedFolders.folders[0]?.id || "";
 
 function companyScores(company) {
   return { ...company.scores, ...(revisions[company.ticker]?.scores || {}) };
@@ -2535,10 +2622,114 @@ function applyRevaluation() {
   render();
 }
 
+function openSaveModal(company = getCompany()) {
+  const modal = document.querySelector("#saveModal");
+  const select = document.querySelector("#saveFolderSelect");
+  const input = document.querySelector("#saveFolderName");
+  const hint = document.querySelector("#saveModalHint");
+  document.querySelector("#saveModalCompany").textContent = `${company.ticker} · ${company.name} (${company.sector})`;
+  if (!savedFolders.folders.length) {
+    createSavedFolder("관심종목");
+  }
+  select.innerHTML = savedFolders.folders
+    .map((folder) => `<option value="${escapeHtml(folder.id)}">${escapeHtml(folder.name)} · ${folder.tickers.length}개</option>`)
+    .join("");
+  const alreadySavedFolder = savedFolders.folders.find((folder) => folder.tickers.includes(company.ticker));
+  select.value = alreadySavedFolder?.id || activeSavedFolderId || savedFolders.folders[0]?.id || "";
+  input.value = "";
+  hint.textContent = alreadySavedFolder
+    ? `이미 '${alreadySavedFolder.name}' 폴더에 저장되어 있습니다. 다른 폴더에도 추가할 수 있습니다.`
+    : "기존 폴더를 선택하거나 새 폴더명을 입력하면 새 폴더에 저장됩니다.";
+  modal.classList.remove("hidden");
+  input.focus();
+}
+
+function closeSaveModal() {
+  document.querySelector("#saveModal").classList.add("hidden");
+}
+
+function submitSaveModal() {
+  const company = getCompany();
+  const input = document.querySelector("#saveFolderName");
+  const select = document.querySelector("#saveFolderSelect");
+  const newFolderName = input.value.trim();
+  const folder = newFolderName ? createSavedFolder(newFolderName) : getSavedFolder(select.value);
+  if (!folder) return;
+  saveTickerToFolder(company.ticker, folder.id);
+  closeSaveModal();
+  render();
+}
+
+function renderSaveButton(company) {
+  const button = document.querySelector("#saveTickerButton");
+  if (!button) return;
+  const saved = isTickerSaved(company.ticker);
+  button.innerHTML = saved ? `<span aria-hidden="true">★</span> 저장됨` : `<span aria-hidden="true">☆</span> 저장`;
+  button.classList.toggle("saved", saved);
+}
+
+function renderMyPage() {
+  const folderList = document.querySelector("#savedFolderList");
+  const companyList = document.querySelector("#savedCompanyList");
+  const title = document.querySelector("#savedFolderTitle");
+  const count = document.querySelector("#savedFolderCount");
+  if (!folderList || !companyList) return;
+  if (!savedFolders.folders.length) {
+    folderList.innerHTML = `<div class="headline-placeholder">아직 폴더가 없습니다. 폴더를 만들고 관심 종목을 저장해보세요.</div>`;
+    companyList.innerHTML = `<div class="empty-saved">저장된 종목이 없습니다.</div>`;
+    title.textContent = "저장 종목";
+    count.textContent = "0개";
+    return;
+  }
+  if (!getSavedFolder(activeSavedFolderId)) activeSavedFolderId = savedFolders.folders[0].id;
+  const activeFolder = getSavedFolder(activeSavedFolderId);
+  folderList.innerHTML = savedFolders.folders
+    .map(
+      (folder) => `
+        <article class="saved-folder ${folder.id === activeFolder.id ? "active" : ""}">
+          <button type="button" data-saved-folder="${escapeHtml(folder.id)}">
+            <strong>${escapeHtml(folder.name)}</strong>
+            <span>${folder.tickers.length}개 종목</span>
+          </button>
+          <button class="folder-delete" type="button" data-delete-folder="${escapeHtml(folder.id)}" aria-label="${escapeHtml(folder.name)} 폴더 삭제">×</button>
+        </article>
+      `,
+    )
+    .join("");
+  title.textContent = activeFolder.name;
+  count.textContent = `${activeFolder.tickers.length}개`;
+  if (!activeFolder.tickers.length) {
+    companyList.innerHTML = `<div class="empty-saved">이 폴더에는 아직 저장된 종목이 없습니다.</div>`;
+    return;
+  }
+  companyList.innerHTML = activeFolder.tickers
+    .map((ticker) => {
+      const company = getCompany(ticker);
+      const scores = companyScores(company);
+      const composite = calculateComposite(scores);
+      return `
+        <article class="saved-company-card">
+          <button class="saved-company-main" type="button" data-saved-ticker="${escapeHtml(company.ticker)}">
+            <div>
+              <strong>${escapeHtml(company.ticker)} · ${escapeHtml(company.name)}</strong>
+              <span>${escapeHtml(company.sector)}</span>
+              <p>${escapeHtml(company.profile)}</p>
+            </div>
+            <em>${composite}</em>
+          </button>
+          <button class="remove-saved" type="button" data-remove-saved="${escapeHtml(company.ticker)}" data-folder-id="${escapeHtml(activeFolder.id)}">제거</button>
+        </article>
+      `;
+    })
+    .join("");
+}
+
 function render() {
   const isOverview = currentPage === "overview";
+  const isMyPage = currentPage === "myPage";
   document.querySelector("#overviewPage").classList.toggle("hidden", !isOverview);
-  document.querySelector("#detailPage").classList.toggle("hidden", isOverview);
+  document.querySelector("#detailPage").classList.toggle("hidden", isOverview || isMyPage);
+  document.querySelector("#myPage").classList.toggle("hidden", !isMyPage);
   renderCompanyList();
 
   if (isOverview) {
@@ -2549,6 +2740,11 @@ function render() {
     renderMarketIndicators();
     renderMoneyFlow();
     renderMarketNews();
+    return;
+  }
+
+  if (isMyPage) {
+    renderMyPage();
     return;
   }
 
@@ -2576,6 +2772,7 @@ function render() {
   document.querySelector("#timelinePopover").classList.remove("open");
   document.querySelector("#timelineToggle").setAttribute("aria-expanded", "false");
   revaluationButton.innerHTML = revaluationDone ? `<span aria-hidden="true">✓</span> 재평가 반영됨` : `<span aria-hidden="true">●</span> 재평가 반영`;
+  renderSaveButton(company);
 
   renderFactorSections(company, scores);
   renderTimeline(company);
@@ -2602,9 +2799,41 @@ document.querySelector("#brandHome").addEventListener("click", () => {
   document.body.classList.remove("sidebar-open");
   render();
 });
+document.querySelector("#myPageNav").addEventListener("click", () => {
+  currentPage = "myPage";
+  document.querySelector(".app-shell").classList.add("sidebar-closed");
+  document.body.classList.remove("sidebar-open");
+  render();
+});
 document.querySelector("#centerLogo").addEventListener("click", () => {
   currentPage = "overview";
   render();
+});
+document.querySelector("#saveTickerButton").addEventListener("click", () => openSaveModal(getCompany()));
+document.querySelector("#saveModalClose").addEventListener("click", closeSaveModal);
+document.querySelector("#saveModalCancel").addEventListener("click", closeSaveModal);
+document.querySelector("#saveModalSubmit").addEventListener("click", submitSaveModal);
+document.querySelector("#saveFolderName").addEventListener("keydown", (event) => {
+  if (event.key === "Enter") submitSaveModal();
+});
+document.querySelector("#myPageNewFolderButton").addEventListener("click", () => {
+  currentPage = "myPage";
+  render();
+  document.querySelector("#myPageFolderName").focus();
+});
+document.querySelector("#myPageInlineFolderButton").addEventListener("click", () => {
+  const input = document.querySelector("#myPageFolderName");
+  if (input.value.trim()) {
+    createSavedFolder(input.value);
+    input.value = "";
+    renderMyPage();
+  }
+});
+document.querySelector("#myPageFolderName").addEventListener("keydown", (event) => {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    document.querySelector("#myPageInlineFolderButton").click();
+  }
 });
 document.querySelector("#timelineToggle").addEventListener("click", (event) => {
   event.stopPropagation();
@@ -2613,6 +2842,12 @@ document.querySelector("#timelineToggle").addEventListener("click", (event) => {
   document.querySelector("#timelineToggle").setAttribute("aria-expanded", String(isOpen));
 });
 document.addEventListener("click", (event) => {
+  const modal = document.querySelector("#saveModal");
+  if (event.target === modal) {
+    closeSaveModal();
+    return;
+  }
+
   const homeFilter = event.target.closest("[data-home-filter]");
   if (homeFilter) {
     event.preventDefault();
@@ -2625,6 +2860,39 @@ document.addEventListener("click", (event) => {
   if (homeResult) {
     event.preventDefault();
     selectCompany(homeResult.dataset.ticker);
+    return;
+  }
+
+  const savedFolder = event.target.closest("[data-saved-folder]");
+  if (savedFolder) {
+    event.preventDefault();
+    activeSavedFolderId = savedFolder.dataset.savedFolder;
+    renderMyPage();
+    return;
+  }
+
+  const deleteFolder = event.target.closest("[data-delete-folder]");
+  if (deleteFolder) {
+    event.preventDefault();
+    event.stopPropagation();
+    deleteSavedFolder(deleteFolder.dataset.deleteFolder);
+    renderMyPage();
+    return;
+  }
+
+  const savedTicker = event.target.closest("[data-saved-ticker]");
+  if (savedTicker) {
+    event.preventDefault();
+    selectCompany(savedTicker.dataset.savedTicker);
+    return;
+  }
+
+  const removeSaved = event.target.closest("[data-remove-saved]");
+  if (removeSaved) {
+    event.preventDefault();
+    event.stopPropagation();
+    removeTickerFromFolder(removeSaved.dataset.removeSaved, removeSaved.dataset.folderId);
+    renderMyPage();
     return;
   }
 
