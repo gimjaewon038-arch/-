@@ -2123,8 +2123,10 @@ async function renderPriceSnapshot(company) {
       <section class="target-list">
         <div class="target-heading">
           <strong>은행별 목표주가</strong>
-          <span>${escapeHtml(data.targetSource || "최근 공개 리포트")}</span>
+          <span>${escapeHtml(data.targetSource || "최근 공개 리포트")}${data.targetsAsOf ? ` · ${escapeHtml(data.targetsAsOf)} 기준` : ""}</span>
         </div>
+        ${data.targetsRecommendation ? `<p class="module-note">컨센서스: ${escapeHtml(String(data.targetsRecommendation))}</p>` : ""}
+        ${data.targetsAnalystCount ? `<p class="module-note">애널리스트 수: ${escapeHtml(String(data.targetsAnalystCount))}</p>` : ""}
         ${data.targetsNote ? `<p class="module-note">${escapeHtml(data.targetsNote)}</p>` : ""}
         ${targets || `<div class="headline-placeholder">은행별 목표주가 데이터 준비중</div>`}
       </section>
@@ -2349,22 +2351,33 @@ function companyEventImpact(company) {
 function renderMemo(company, scores, composite) {
   const memo = document.querySelector("#memo");
   const narrative = getNarrative(company);
+  const apiReval = getCachedRevaluation(company.ticker);
   const latestNote = getLatestRevaluationNote(company);
   const riskTone = scores.companyRisk >= 55 ? "리스크가 높은 편이라 점수 상승에도 확신도는 제한됩니다." : "리스크가 통제 가능한 수준이라 펀더멘탈 점수의 설명력이 높습니다.";
   const rateTone = scores.rateSensitivity < 50 ? "현재 금리 레벨은 밸류에이션에 부담입니다." : "현재 금리 환경은 비즈니스 모델에 중립 이상으로 작용합니다.";
   const policyTone = scores.policyImpact < 55 ? "정책 변수는 단기 불확실성으로 남아 있습니다." : "정책 환경은 상대적으로 우호적이거나 관리 가능한 수준입니다.";
   const sectorTone = scores.sectorMomentum >= 65 ? `${company.sector}의 상대 강도는 종합 점수를 지지합니다.` : `${company.sector}의 상대 강도는 아직 강한 확인 신호가 아닙니다.`;
+  const filings = Array.isArray(apiReval?.filings) ? apiReval.filings.slice(0, 5) : [];
+  const filingsHtml = filings.length
+    ? `<ul class="memo-list">${filings
+        .map(
+          (item) =>
+            `<li><a href="${escapeHtml(item.url || "#")}" target="_blank" rel="noopener noreferrer">${escapeHtml(item.form || "Filing")}</a> <span>${escapeHtml(item.title || "")}</span></li>`,
+        )
+        .join("")}</ul>`
+    : "<p>최근 공시(SEC EDGAR)를 불러오는 중이거나, 티커 매핑이 필요합니다.</p>";
   const cards = [
     ["Composite 결론", `종합 ${composite}점은 회사 자체 ${companyPartScore(scores)}점, 외부 환경 ${externalPartScore(scores)}점을 합산한 결과입니다. ${narrative.conflict}`],
     ["점수 상승 근거", narrative.positives.join(" ")],
     ["점수 하락 근거", narrative.negatives.join(" ")],
     ["최신 재평가", `${escapeHtml(latestNote).replaceAll("\\n", "<br />")} ${escapeHtml(riskTone)}`],
+    ["공시/가이던스 근거", filingsHtml],
     ["매크로·섹터 판단", `매크로 레짐 ${scores.macroRegime}, 금리 민감도 ${scores.rateSensitivity}, 섹터 모멘텀 ${scores.sectorMomentum}, 사이클 적합도 ${scores.cycleFit}입니다. Hot CPI와 유가 상승 때문에 ${rateTone} ${sectorTone}`],
     ["정책 요인", `정책 영향 점수는 ${scores.policyImpact}입니다. ${policyTone}`],
   ];
 
   memo.innerHTML = cards
-    .map(([title, body]) => `<article class="memo-card"><h3>${title}</h3><p>${body}</p></article>`)
+    .map(([title, body]) => `<article class="memo-card"><h3>${title}</h3>${body.startsWith("<") ? body : `<p>${body}</p>`}</article>`)
     .join("");
 }
 

@@ -18,6 +18,8 @@ IMAGE_CACHE = {}
 UNIVERSE_CACHE = None
 DASHBOARD_CACHE = {"expiresAt": 0.0, "payload": None}
 FRED_CACHE = {}
+SEC_CACHE = {}
+YAHOO_CACHE = {}
 
 MARKET_NEWS_QUERIES = {
     "all": '("stock market" OR "Wall Street" OR "S&P 500" OR Nasdaq) (Fed OR CPI OR earnings OR yields OR oil) when:3d',
@@ -492,6 +494,7 @@ class ResearchDeskHandler(SimpleHTTPRequestHandler):
             related_news = []
 
         narrative = build_revaluation_narrative(ticker, name or ticker, sector, company_news, related_news, macro_state, sector_strength, indices_summary)
+        filings = fetch_sec_filings(ticker, limit=6)
         self.write_json(
             {
                 "asOf": today_iso(),
@@ -499,6 +502,7 @@ class ResearchDeskHandler(SimpleHTTPRequestHandler):
                 "name": name,
                 "sector": sector,
                 **narrative,
+                "filings": filings,
                 "sources": {"companyNews": company_news[:6], "relatedNews": related_news[:6]},
             }
         )
@@ -681,6 +685,16 @@ def cached(key, ttl_seconds, loader):
     return value
 
 
+def cached_generic(cache, key, ttl_seconds, loader):
+    now = time.time()
+    entry = cache.get(key)
+    if entry and entry.get("expiresAt", 0) > now:
+        return entry.get("value")
+    value = loader()
+    cache[key] = {"expiresAt": now + ttl_seconds, "value": value}
+    return value
+
+
 def fetch_fred_csv(series_id, timeout=8):
     try:
         url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={quote_plus(series_id)}"
@@ -789,9 +803,11 @@ def build_macro_reports():
             return None
         if name in {"CPI", "Core CPI"}:
             return estimate_next_month_release(observation_date, 12)
+        if name in {"PCE (Index YoY)", "Core PCE (Index YoY)"}:
+            return estimate_next_month_release(observation_date, 27)
         if name.startswith("PPI"):
             return estimate_next_month_release(observation_date, 13)
-        if name in {"Unemployment Rate", "Nonfarm Payrolls"}:
+        if name in {"Unemployment Rate", "Nonfarm Payrolls (MoM)"}:
             return estimate_next_month_weekday(observation_date, 4, 0)
         if name == "Fed Funds":
             return observation_date
@@ -831,6 +847,8 @@ def build_macro_reports():
 
     cpi = report_from_yoy("CPI", "CPIAUCSL", negative_bias=True)
     core = report_from_yoy("Core CPI", "CPILFESL", negative_bias=True)
+    pce = report_from_yoy("PCE (Index YoY)", "PCEPI", negative_bias=True)
+    core_pce = report_from_yoy("Core PCE (Index YoY)", "PCEPILFE", negative_bias=True)
     ppi = report_from_yoy("PPI (Index YoY)", "PPIACO", negative_bias=True)
 
     def report_level(name, series_id, unit="", negative_when_up=False):
@@ -871,11 +889,63 @@ def build_macro_reports():
 
     jobs = report_level("Unemployment Rate", "UNRATE", "%", negative_when_up=True)
     fed = report_level("Fed Funds", "FEDFUNDS", "%", negative_when_up=True)
+    payrolls = report_level("Nonfarm Payrolls (MoM)", "PAYEMS", "K", negative_when_up=False)
+    if payrolls:
+        try:
+            last_level = float(str(payrolls.get("value", "")).replace("K", ""))
+            prev_level = float(str(payrolls.get("previous", "")).replace("K", ""))
+            delta = last_level - prev_level
+            payrolls["value"] = f"{delta:+.0f}K"
+            payrolls["previous"] = "N/A"
+            payrolls["tone"] = "positive" if delta >= 0 else "negative"
+            payrolls["verdict"] = "고용 변화"
+            payrolls["reason"] = "FRED(PAYEMS) 월간 고용자수 레벨 변화를 차분해 전월 대비 증감을 계산했습니다."
+        except Exception:
+            pass
 
-    for item in [cpi, core, ppi, jobs, fed]:
+    fomc = fetch_fomc_next_meeting()
+
+    for item in [cpi, core, pce, core_pce, ppi, payrolls, jobs, fed]:
         if item:
             reports.append(item)
+    if fomc:
+        reports.append(fomc)
     return reports
+
+
+def fetch_fomc_next_meeting():
+    def loader():
+        try:
+            body = fetch_text("https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm", timeout=8)
+            matches = re.findall(r"([A-Z][a-z]+)\\s+(\\d{1,2})\\s*[-–]\\s*(\\d{1,2})", body)
+            if not matches:
+                return None
+            month, start_day, end_day = matches[0]
+            return {"month": month, "start": start_day, "end": end_day}
+        except Exception:
+            return None
+
+    picked = cached_generic(SEC_CACHE, "fomc:calendar", 60 * 60 * 6, loader)
+    if not picked:
+        return None
+    month = picked.get("month")
+    start_day = picked.get("start")
+    end_day = picked.get("end")
+    if not month or not start_day:
+        return None
+    date_label = f"{month} {start_day}-{end_day}" if end_day else f"{month} {start_day}"
+    return {
+        "name": "FOMC (Next Meeting)",
+        "date": today_iso(),
+        "releaseDate": date_label,
+        "value": "캘린더",
+        "previous": "N/A",
+        "consensus": "N/A",
+        "tone": "mixed",
+        "verdict": "일정 체크",
+        "reason": "Federal Reserve FOMC 캘린더에서 다음 회의 일정을 파싱했습니다. 이벤트 전후로 금리·달러·섹터 로테이션 변동성이 커질 수 있습니다.",
+        "source": "Federal Reserve",
+    }
 
 
 def build_sector_strength():
@@ -890,8 +960,15 @@ def build_sector_strength():
         {"etf": "XLI", "name": "Industrials", "rate": "Medium"},
         {"etf": "XLU", "name": "Utilities", "rate": "Low"},
         {"etf": "ARKK", "name": "High Growth", "rate": "Very High"},
+        {"etf": "ARKG", "name": "Digital Health", "rate": "High"},
+        {"etf": "FINX", "name": "Fintech", "rate": "High"},
+        {"etf": "ITA", "name": "Space & Defense", "rate": "Medium"},
         {"etf": "CIBR", "name": "Cybersecurity", "rate": "Medium"},
+        {"etf": "CLOU", "name": "Cloud Infrastructure", "rate": "High"},
         {"etf": "BOTZ", "name": "AI Software", "rate": "High"},
+        {"etf": "SOCL", "name": "Internet Media", "rate": "High"},
+        {"etf": "BLOK", "name": "AdTech", "rate": "Very High"},
+        {"etf": "QTUM", "name": "Quantum Computing", "rate": "Very High"},
     ]
 
     def pct_return(series):
@@ -1272,6 +1349,12 @@ def fetch_price_snapshot(ticker, range_key="3M"):
         previous = meta.get("chartPreviousClose") or meta.get("previousClose")
         change = None if price is None or previous in (None, 0) else float(price) - float(previous)
         change_percent = None if change is None else (change / float(previous)) * 100
+        analyst = fetch_yahoo_analyst_targets(ticker)
+        targets = analyst.get("targets") if analyst else None
+        target_source = analyst.get("source") if analyst else None
+        targets_as_of = analyst.get("asOf") if analyst else None
+        targets_reco = analyst.get("recommendation") if analyst else None
+        targets_analysts = analyst.get("analystCount") if analyst else None
         return {
             "ticker": ticker,
             "range": range_key if range_key in PRICE_RANGES else "3M",
@@ -1281,12 +1364,20 @@ def fetch_price_snapshot(ticker, range_key="3M"):
             "change": round(change, 2) if change is not None else None,
             "changePercent": round(change_percent, 2) if change_percent is not None else None,
             "history": history[-64:],
-            "targets": BANK_PRICE_TARGETS.get(ticker, []),
-            "targetsAsOf": None,
-            "targetSource": "최근 공개 애널리스트 리포트 스냅샷(정적 샘플)",
-            "targetsNote": "목표주가는 데모용 정적 스냅샷입니다. 최신 리포트 반영을 위해서는 별도 데이터 소스 연동이 필요합니다.",
+            "targets": targets if targets else BANK_PRICE_TARGETS.get(ticker, []),
+            "targetsAsOf": targets_as_of,
+            "targetsRecommendation": targets_reco,
+            "targetsAnalystCount": targets_analysts,
+            "targetSource": target_source or "최근 공개 애널리스트 리포트 스냅샷(정적 샘플)",
+            "targetsNote": None if targets else "목표주가는 데모용 정적 스냅샷입니다. 최신 리포트 반영을 위해서는 별도 데이터 소스 연동이 필요합니다.",
         }
     except Exception as error:
+        analyst = fetch_yahoo_analyst_targets(ticker)
+        targets = analyst.get("targets") if analyst else None
+        target_source = analyst.get("source") if analyst else None
+        targets_as_of = analyst.get("asOf") if analyst else None
+        targets_reco = analyst.get("recommendation") if analyst else None
+        targets_analysts = analyst.get("analystCount") if analyst else None
         return {
             "ticker": ticker,
             "range": range_key if range_key in PRICE_RANGES else "3M",
@@ -1296,12 +1387,96 @@ def fetch_price_snapshot(ticker, range_key="3M"):
             "change": None,
             "changePercent": None,
             "history": [],
-            "targets": BANK_PRICE_TARGETS.get(ticker, []),
-            "targetsAsOf": None,
-            "targetSource": "최근 공개 애널리스트 리포트 스냅샷(정적 샘플)",
-            "targetsNote": "목표주가는 데모용 정적 스냅샷입니다. 최신 리포트 반영을 위해서는 별도 데이터 소스 연동이 필요합니다.",
+            "targets": targets if targets else BANK_PRICE_TARGETS.get(ticker, []),
+            "targetsAsOf": targets_as_of,
+            "targetsRecommendation": targets_reco,
+            "targetsAnalystCount": targets_analysts,
+            "targetSource": target_source or "최근 공개 애널리스트 리포트 스냅샷(정적 샘플)",
+            "targetsNote": None if targets else "목표주가는 데모용 정적 스냅샷입니다. 최신 리포트 반영을 위해서는 별도 데이터 소스 연동이 필요합니다.",
             "error": str(error),
         }
+
+
+def fetch_yahoo_quote_summary(symbol, modules):
+    modules_param = ",".join(modules)
+
+    def loader():
+        url = f"https://query2.finance.yahoo.com/v10/finance/quoteSummary/{quote_plus(symbol)}?modules={quote_plus(modules_param)}"
+        body = fetch_text(url, timeout=6)
+        data = json.loads(body)
+        result = (data.get("quoteSummary") or {}).get("result") or []
+        return result[0] if result else None
+
+    return cached_generic(YAHOO_CACHE, f"yahoo:summary:{symbol}:{modules_param}", 60 * 30, loader)
+
+
+def fetch_yahoo_analyst_targets(symbol):
+    try:
+        summary = fetch_yahoo_quote_summary(symbol, ["financialData"])
+        if not summary:
+            return None
+        financial = summary.get("financialData") or {}
+
+        def raw_number(field):
+            node = financial.get(field)
+            if isinstance(node, dict):
+                return node.get("raw")
+            return None
+
+        mean_target = raw_number("targetMeanPrice")
+        high_target = raw_number("targetHighPrice")
+        low_target = raw_number("targetLowPrice")
+        analyst_count = raw_number("numberOfAnalystOpinions")
+        recommendation = financial.get("recommendationKey")
+
+        if mean_target is None and high_target is None and low_target is None and analyst_count is None and not recommendation:
+            return None
+
+        targets = []
+        if mean_target is not None:
+            targets.append({"bank": "Yahoo 평균 목표가", "target": round(float(mean_target), 2)})
+        if high_target is not None:
+            targets.append({"bank": "Yahoo 최고 목표가", "target": round(float(high_target), 2)})
+        if low_target is not None:
+            targets.append({"bank": "Yahoo 최저 목표가", "target": round(float(low_target), 2)})
+        return {
+            "asOf": today_iso(),
+            "source": "Yahoo Finance (consensus)",
+            "targets": targets,
+            "recommendation": recommendation or None,
+            "analystCount": float(analyst_count) if analyst_count is not None else None,
+        }
+    except Exception:
+        return None
+
+
+def fetch_sec_filings(ticker, limit=6):
+    ticker = normalize_ticker(ticker)
+    if not ticker:
+        return []
+
+    def loader():
+        try:
+            url = f"https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={quote_plus(ticker)}&owner=exclude&count=40&output=atom"
+            xml_body = fetch_text(url, timeout=8)
+            root = ET.fromstring(xml_body)
+            ns = {"atom": "http://www.w3.org/2005/Atom"}
+            items = []
+            for entry in root.findall("atom:entry", ns)[: max(1, int(limit))]:
+                title = entry.findtext("atom:title", default="", namespaces=ns).strip()
+                updated = entry.findtext("atom:updated", default="", namespaces=ns).strip()
+                link_node = entry.find("atom:link[@rel='alternate']", ns)
+                href = link_node.attrib.get("href", "").strip() if link_node is not None else ""
+                form_match = re.search(r"\\b(10-K|10-Q|8-K|S-1|20-F|6-K)\\b", title)
+                form = form_match.group(1) if form_match else ""
+                if not title:
+                    continue
+                items.append({"title": title, "form": form, "updated": updated, "url": href})
+            return items
+        except Exception:
+            return []
+
+    return cached_generic(SEC_CACHE, f"sec:filings:{ticker}", 60 * 30, loader) or []
 
 
 def build_flow_links(weakest, strongest):
@@ -1521,13 +1696,15 @@ def translate_fear_greed(rating):
 
 
 def fetch_text(url, timeout=5):
-    request = Request(
-        url,
-        headers={
-            "User-Agent": "Mozilla/5.0",
-            "Accept-Language": "en-US,en;q=0.9,ko;q=0.8",
-        },
-    )
+    headers = {"Accept-Language": "en-US,en;q=0.9,ko;q=0.8"}
+    parsed = urlparse(url)
+    host = (parsed.netloc or "").lower()
+    if "sec.gov" in host:
+        headers["User-Agent"] = "hojae-ya-hojae/1.0 (contact: admin@hojaeyahojae.local)"
+        headers["Accept"] = "application/atom+xml,application/xml,text/html;q=0.9,*/*;q=0.8"
+    else:
+        headers["User-Agent"] = "Mozilla/5.0"
+    request = Request(url, headers=headers)
     with urlopen(request, timeout=timeout) as response:
         return response.read().decode("utf-8", errors="ignore")
 
