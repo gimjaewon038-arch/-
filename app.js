@@ -939,6 +939,103 @@ function clamp(score) {
   return Math.max(0, Math.min(100, Math.round(score)));
 }
 
+const largeCapGrowthTickers = new Set(["AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "GOOG", "META", "TSLA", "AVGO", "AMD", "CRM", "ADBE", "NFLX", "COST"]);
+
+const structuralGrowthThemes = [
+  {
+    pattern: /digital health|managed care|medical technology|health technology|biotechnology/i,
+    label: "헬스케어 디지털화·전문 의료 수요",
+    opportunity: "진료 접근성, 보험 효율화, 의료기기 채택률처럼 장기 수요가 커지는 시장입니다.",
+    risk: "규제, 보험수가, 임상·상용화 속도, 의료비 추세가 성장 경로를 흔들 수 있습니다.",
+  },
+  {
+    pattern: /fintech|financial technology|brokerage|payments/i,
+    label: "디지털 금융·플랫폼 금융",
+    opportunity: "예금, 대출, 결제, 투자 활동이 앱 기반으로 이동하면서 고객 확대 여지가 있는 시장입니다.",
+    risk: "신용 사이클, 조달 비용, 규제, 거래 활동 둔화가 단기 실적을 압박할 수 있습니다.",
+  },
+  {
+    pattern: /space|defense|aerospace/i,
+    label: "우주·방산 인프라",
+    opportunity: "정부 예산, 위성 수요, 발사·우주 시스템 수주가 장기 매출 기반을 키울 수 있습니다.",
+    risk: "프로젝트 지연, 고정비 부담, 정부 조달 사이클, 추가 자금조달이 핵심 리스크입니다.",
+  },
+  {
+    pattern: /ai software|cloud infrastructure|cybersecurity|internet media|consumer software|adtech|software/i,
+    label: "AI·클라우드·소프트웨어 확산",
+    opportunity: "AI 도입, 보안 지출, 클라우드 인프라, 구독 전환이 반복매출과 장기 성장성을 지지합니다.",
+    risk: "고멀티플 부담, 기업 IT 예산 둔화, 경쟁 심화, 수익화 속도 지연은 할인 요인입니다.",
+  },
+  {
+    pattern: /quantum|battery technology|clean technology|ev/i,
+    label: "차세대 기술 상용화",
+    opportunity: "상용화에 성공하면 시장 규모가 크게 열릴 수 있는 초기 기술 옵션을 보유한 분야입니다.",
+    risk: "기술 검증, 양산 지연, 고객 채택 지연, 희석 가능성이 커서 리스크 할인도 함께 필요합니다.",
+  },
+  {
+    pattern: /semiconductor|semiconductors|semiconductor equipment/i,
+    label: "AI 반도체·첨단 제조 사이클",
+    opportunity: "AI 서버, 데이터센터, 첨단 공정 투자가 장기 수요를 지지하는 분야입니다.",
+    risk: "재고 사이클, 고객 집중도, 수출 규제, CAPEX 변동성이 점수 변동을 키울 수 있습니다.",
+  },
+];
+
+function structuralGrowthProfile(company) {
+  const haystack = `${company.sector || ""} ${company.industry || ""} ${company.profile || ""}`;
+  return (
+    structuralGrowthThemes.find((theme) => theme.pattern.test(haystack)) || {
+      label: `${company.sector} 구조 성장성`,
+      opportunity: "시장 성장률, 점유율 확대, 반복매출 가능성이 장기 점수의 핵심입니다.",
+      risk: "경쟁 심화, 수요 둔화, 비용 증가가 장기 성장 프리미엄을 낮출 수 있습니다.",
+    }
+  );
+}
+
+function isSmallMidGrowthCompany(company, scores = company.scores) {
+  const text = `${company.sector || ""} ${company.industry || ""} ${company.profile || ""}`.toLowerCase();
+  const growthSector = structuralGrowthThemes.some((theme) => theme.pattern.test(text));
+  const indexHint = (company.indexes || []).some((index) => /russell|nasdaq/i.test(index)) && !(company.indexes || []).some((index) => /s&p 500/i.test(index));
+  const earlyStageHint = /초기|고성장|성장형|상용화|플랫폼|핀테크|digital|cloud|ai|quantum|space|battery|biotechnology|medical/i.test(text);
+  const notMegaGrowth = !largeCapGrowthTickers.has(company.ticker);
+  return notMegaGrowth && growthSector && (indexHint || earlyStageHint || scores.companyRisk >= 55 || scores.profitability < 65 || company.sensitivity.duration >= 0.72);
+}
+
+function longTermGrowthAssessment(company, scores = companyScores(company)) {
+  const theme = structuralGrowthProfile(company);
+  const isSmallMid = isSmallMidGrowthCompany(company, scores);
+  const companyGrowth = clamp(scores.growth * 0.42 + scores.guidance * 0.22 + scores.fundamentals * 0.18 + (100 - scores.companyRisk) * 0.1 + scores.sectorMomentum * 0.08);
+  const fieldGrowth = clamp(scores.sectorMomentum * 0.34 + scores.cycleFit * 0.24 + scores.growth * 0.22 + scores.policyImpact * 0.1 + scores.macroRegime * 0.1);
+  const conversionRisk =
+    scores.profitability < 45 || scores.companyRisk >= 75
+      ? "수익성 전환, 현금 소진, 추가 자금조달 가능성이 아직 큰 확인 과제입니다."
+      : scores.profitability < 65 || scores.companyRisk >= 60
+        ? "성장성은 보이지만 마진 개선과 리스크 완화가 함께 확인되어야 장기 프리미엄이 유지됩니다."
+        : "수익성 또는 리스크 관리가 비교적 확인되어 장기 성장 근거의 신뢰도가 높습니다.";
+  const adjustment = isSmallMid ? clamp((companyGrowth + fieldGrowth) / 2) : 0;
+  return {
+    isSmallMid,
+    theme,
+    companyGrowth,
+    fieldGrowth,
+    adjustment,
+    conversionRisk,
+  };
+}
+
+function applyGrowthEvaluationFramework(company, rawScores) {
+  const scores = { ...rawScores };
+  const longTerm = longTermGrowthAssessment(company, scores);
+  if (!longTerm.isSmallMid) return scores;
+  const opportunityBonus = Math.max(0, Math.round((longTerm.adjustment - 58) / 7));
+  const riskPenalty = scores.companyRisk >= 78 || scores.profitability < 30 ? 2 : scores.companyRisk >= 65 ? 1 : 0;
+  scores.growth = clamp(scores.growth + Math.min(5, opportunityBonus));
+  scores.guidance = clamp(scores.guidance + Math.min(3, Math.max(0, opportunityBonus - 1)));
+  scores.fundamentals = clamp(scores.fundamentals + Math.min(3, Math.max(0, opportunityBonus - riskPenalty)));
+  scores.cycleFit = clamp(scores.cycleFit + Math.min(3, Math.max(0, Math.round((longTerm.fieldGrowth - 55) / 10))));
+  scores.companyRisk = clamp(scores.companyRisk + riskPenalty);
+  return scores;
+}
+
 function getCompany(ticker = selectedTicker) {
   return companies.find((company) => company.ticker === ticker) || companies[0];
 }
@@ -1027,7 +1124,7 @@ savedFolders = normalizeSavedFolders(savedFolders);
 activeSavedFolderId = savedFolders.folders[0]?.id || "";
 
 function companyScores(company) {
-  return { ...company.scores, ...(revisions[company.ticker]?.scores || {}) };
+  return applyGrowthEvaluationFramework(company, { ...company.scores, ...(revisions[company.ticker]?.scores || {}) });
 }
 
 function ensureRevision(ticker) {
@@ -1190,22 +1287,31 @@ function factorNarrative(key, company, scores) {
   const explainPositive = (text) => explainNewsReason(text, "positive");
   const explainNegative = (text) => explainNewsReason(text, "negative");
   const macroEvidence = macroEvidenceText(company);
+  const longTerm = longTermGrowthAssessment(company, scores);
+  const longTermEvidence = longTerm.isSmallMid
+    ? `${longTerm.theme.label}: ${longTerm.theme.opportunity} 회사 장기 성장성 ${longTerm.companyGrowth}점, 분야 성장성 ${longTerm.fieldGrowth}점으로 함께 봅니다.`
+    : `${company.name}의 장기 평가는 현재 수요, 현금흐름, 경쟁우위, 섹터 성장성을 함께 확인합니다.`;
+  const longTermConflict = longTerm.isSmallMid
+    ? `${longTerm.conversionRisk} 그래서 중소형 성장주는 단기 적자만으로 배제하지 않되, 자금조달·희석·상용화 리스크를 별도로 할인합니다.`
+    : "장기 성장성은 단기 뉴스보다 반복 매출, 현금흐름, 경쟁우위가 실제로 이어지는지를 더 중요하게 봅니다.";
   const map = {
     growth: {
-      evidence: [positive, explainPositive(positive)],
-      conflict: `${explainNegative(negative)} 따라서 성장 뉴스가 있어도 실제 수요와 마진이 함께 확인되는지가 최종 판단의 핵심입니다.`,
+      evidence: [positive, explainPositive(positive), longTermEvidence],
+      conflict: `${explainNegative(negative)} ${longTerm.isSmallMid ? longTermConflict : "따라서 성장 뉴스가 있어도 실제 수요와 마진이 함께 확인되는지가 최종 판단의 핵심입니다."}`,
     },
     profitability: {
       evidence: [narrative.positives[1] || positive, explainPositive(narrative.positives[1] || positive)],
       conflict: `${explainNegative(negative)} 매출 성장이 좋아도 비용 증가나 가격 경쟁이 같이 나오면 수익성 판단은 보수적으로 봅니다.`,
     },
     fundamentals: {
-      evidence: [positive, explainPositive(positive)],
-      conflict: "최종 판단은 일회성 뉴스인지, 반복 매출·현금흐름·경쟁우위처럼 구조적 체력을 높이는 변화인지로 나눠 봅니다.",
+      evidence: [positive, explainPositive(positive), longTermEvidence],
+      conflict: longTerm.isSmallMid
+        ? `${longTermConflict} 장기 시장이 커져도 회사가 점유율, 고객 유지율, 마진 개선을 증명하지 못하면 펀더멘탈 점수는 제한됩니다.`
+        : "최종 판단은 일회성 뉴스인지, 반복 매출·현금흐름·경쟁우위처럼 구조적 체력을 높이는 변화인지로 나눠 봅니다.",
     },
     guidance: {
-      evidence: [getLatestRevaluationNote(company) || positive, explainPositive(getLatestRevaluationNote(company) || positive)],
-      conflict: `${explainNegative(negative)} 긍정 뉴스와 부정 뉴스가 같이 있을 때는 다음 분기 매출·마진 가시성을 더 직접적으로 흔드는 쪽을 더 중요하게 봅니다.`,
+      evidence: [getLatestRevaluationNote(company) || positive, explainPositive(getLatestRevaluationNote(company) || positive), longTermEvidence],
+      conflict: `${explainNegative(negative)} 긍정 뉴스와 부정 뉴스가 같이 있을 때는 다음 분기 매출·마진 가시성을 보되, 중소형 성장주는 장기 시장 확대와 수익성 전환 경로가 훼손됐는지도 함께 봅니다.`,
     },
     companyRisk: {
       evidence: [negative, explainNegative(negative)],
@@ -1228,8 +1334,10 @@ function factorNarrative(key, company, scores) {
       conflict: "개별 기업 뉴스가 좋아도 같은 섹터에서 자금이 빠지면 주가 반응이 약해질 수 있습니다. 반대로 섹터 자금 유입은 개별 뉴스의 힘을 키울 수 있습니다.",
     },
     cycleFit: {
-      evidence: [cycleReasonText(company), getLatestRevaluationNote(company) || positive],
-      conflict: "현재 경기 국면과 사업모델이 맞으면 좋은 뉴스가 더 오래 반영될 수 있고, 어긋나면 같은 뉴스라도 지속성을 낮게 봅니다.",
+      evidence: [cycleReasonText(company), getLatestRevaluationNote(company) || positive, longTermEvidence],
+      conflict: longTerm.isSmallMid
+        ? `현재 경기 국면과 사업모델이 맞으면 좋은 뉴스가 더 오래 반영될 수 있습니다. 특히 ${longTerm.theme.label} 분야의 구조 성장이 유지되면 단기 변동성보다 장기 채택률을 더 중요하게 봅니다.`
+        : "현재 경기 국면과 사업모델이 맞으면 좋은 뉴스가 더 오래 반영될 수 있고, 어긋나면 같은 뉴스라도 지속성을 낮게 봅니다.",
     },
   };
   return map[key];
@@ -1356,10 +1464,14 @@ function factorDetail(key, company, scores) {
   const value = scores[key];
   const band = value >= 75 ? "높은 점수" : value >= 55 ? "중간 점수" : "낮은 점수";
   const narrative = factorNarrative(key, company, scores);
+  const longTerm = longTermGrowthAssessment(company, scores);
+  const growthLens = longTerm.isSmallMid
+    ? `중소형 성장주 보정: 회사 장기 성장성 ${longTerm.companyGrowth}점, 분야 성장성 ${longTerm.fieldGrowth}점입니다. ${longTerm.conversionRisk}`
+    : `장기 성장성 점검: ${company.sector} 내 수요 지속성과 현금흐름 경쟁력을 함께 봅니다.`;
   const details = {
     growth: {
       reason: `${company.name}의 성장성은 ${company.sector} 내 수요 확장, 제품 채택 속도, 최근 가이던스 신뢰도를 반영해 ${value}점으로 평가했습니다.`,
-      drivers: [`핵심 사업 설명: ${company.profile}`, `성장 점수는 가이던스 ${scores.guidance}점과 섹터 모멘텀 ${scores.sectorMomentum}점을 함께 참고합니다.`],
+      drivers: [`핵심 사업 설명: ${company.profile}`, `성장 점수는 가이던스 ${scores.guidance}점과 섹터 모멘텀 ${scores.sectorMomentum}점을 함께 참고합니다.`, growthLens],
       risks: ["금리 상승, 수요 둔화, 경쟁 심화가 성장 프리미엄을 낮출 수 있습니다."],
     },
     profitability: {
@@ -1369,17 +1481,17 @@ function factorDetail(key, company, scores) {
     },
     fundamentals: {
       reason: `${company.name}의 펀더멘탈은 사업 안정성, 현금흐름 가시성, 재무 체력, 경쟁 우위를 반영해 ${value}점으로 평가했습니다.`,
-      drivers: [`수익성 ${scores.profitability}점과 기업 리스크 ${scores.companyRisk}점을 함께 반영합니다.`, "방어적 현금흐름과 높은 고객 유지율은 점수에 긍정적입니다."],
+      drivers: [`수익성 ${scores.profitability}점과 기업 리스크 ${scores.companyRisk}점을 함께 반영합니다.`, "방어적 현금흐름과 높은 고객 유지율은 점수에 긍정적입니다.", longTerm.isSmallMid ? `${longTerm.theme.label} 분야의 장기 성장성이 높아도, 실제 고객 확대와 수익성 전환 증거가 필요합니다.` : growthLens],
       risks: ["부채 부담, 고객 집중도, 구조적 성장 둔화는 펀더멘탈 할인 요인입니다."],
     },
     guidance: {
       reason: `${company.name}의 가이던스 점수는 경영진 전망, 수요 가시성, 다음 분기 실적 변수의 명확성을 반영해 ${value}점으로 책정했습니다.`,
-      drivers: ["최근 뉴스/공시 반영 이벤트가 있으면 수요, 마진, 재고, 주문잔고 신호를 이 점수에 반영합니다.", `성장성 ${scores.growth}점과 수익성 ${scores.profitability}점이 가이던스 신뢰도 판단의 출발점입니다.`],
+      drivers: ["최근 뉴스/공시 반영 이벤트가 있으면 수요, 마진, 재고, 주문잔고 신호를 이 점수에 반영합니다.", `성장성 ${scores.growth}점과 수익성 ${scores.profitability}점이 가이던스 신뢰도 판단의 출발점입니다.`, longTerm.isSmallMid ? "중소형 성장주는 다음 분기 숫자뿐 아니라 신규 고객, 제품 채택률, 시장 침투율이 장기 가이던스를 지지하는지도 봅니다." : growthLens],
       risks: ["경영진 톤이 보수적으로 바뀌거나 비용·수요 불확실성이 커지면 점수가 낮아집니다."],
     },
     companyRisk: {
       reason: `${company.name}의 기업 리스크는 규제, 밸류에이션, 재무 부담, 경쟁 강도, 실적 변동성을 반영해 ${value}점으로 평가했습니다. 이 항목은 높을수록 부담입니다.`,
-      drivers: [`${band} 구간이며, 종합 점수 계산에서는 100점에서 차감해 반영합니다.`, "초기 성장주, 경기민감주, 정책 민감 업종은 리스크 점수가 높게 나올 수 있습니다."],
+      drivers: [`${band} 구간이며, 종합 점수 계산에서는 100점에서 차감해 반영합니다.`, "초기 성장주, 경기민감주, 정책 민감 업종은 리스크 점수가 높게 나올 수 있습니다.", longTerm.isSmallMid ? "장기 성장성이 좋아도 현금 소진, 희석, 규제, 상용화 지연은 리스크 점수에서 별도로 남겨둡니다." : "대형·성숙 기업은 현금흐름 방어력과 경쟁우위 훼손 여부를 리스크의 중심으로 봅니다."],
       risks: ["리스크 점수가 높으면 좋은 뉴스가 있어도 종합 점수 상승 폭이 제한됩니다."],
     },
     macroRegime: {
@@ -1819,9 +1931,13 @@ function renderMarketBrief() {
 
 function renderCompositeSummary(company, scores, composite) {
   const narrative = getNarrative(company);
+  const longTerm = longTermGrowthAssessment(company, scores);
+  const longTermText = longTerm.isSmallMid
+    ? ` 중소형 성장주 관점에서는 ${longTerm.theme.label}의 분야 성장성과 회사 장기 성장성(${longTerm.companyGrowth}점)을 함께 보되, ${longTerm.conversionRisk}`
+    : "";
   document.querySelector("#compositeSummary").innerHTML = `
     <strong>회사 ${companyPartScore(scores)}점 · 외부환경 ${externalPartScore(scores)}점</strong>
-    <span>${escapeHtml(narrative.conflict)}</span>
+    <span>${escapeHtml(`${narrative.conflict}${longTermText}`)}</span>
   `;
 }
 
@@ -2658,6 +2774,10 @@ function renderMemo(company, scores, composite) {
   const rateTone = scores.rateSensitivity < 50 ? "현재 금리 레벨은 밸류에이션에 부담입니다." : "현재 금리 환경은 비즈니스 모델에 중립 이상으로 작용합니다.";
   const policyTone = scores.policyImpact < 55 ? "정책 변수는 단기 불확실성으로 남아 있습니다." : "정책 환경은 상대적으로 우호적이거나 관리 가능한 수준입니다.";
   const sectorTone = scores.sectorMomentum >= 65 ? `${company.sector}의 상대 강도는 종합 점수를 지지합니다.` : `${company.sector}의 상대 강도는 아직 강한 확인 신호가 아닙니다.`;
+  const longTerm = longTermGrowthAssessment(company, scores);
+  const longTermMemo = longTerm.isSmallMid
+    ? `${company.name}은 중소형 성장주 관점에서 ${longTerm.theme.label}의 구조 성장성을 함께 봅니다. 회사 장기 성장성 ${longTerm.companyGrowth}점, 분야 성장성 ${longTerm.fieldGrowth}점이며, ${longTerm.conversionRisk}`
+    : `${company.name}은 장기 관점에서 시장 성장률, 경쟁우위, 반복매출·현금흐름 지속성을 함께 봅니다. 현재는 ${company.sector}의 수요 지속성과 수익성 방어력이 핵심입니다.`;
   const filings = Array.isArray(apiReval?.filings) ? apiReval.filings.slice(0, 5) : [];
   const filingsHtml = filings.length
     ? `<ul class="memo-list">${filings
@@ -2671,6 +2791,7 @@ function renderMemo(company, scores, composite) {
     ["Composite 결론", `종합 ${composite}점은 회사 자체 ${companyPartScore(scores)}점, 외부 환경 ${externalPartScore(scores)}점을 합산한 결과입니다. ${narrative.conflict}`],
     ["점수 상승 근거", narrative.positives.join(" ")],
     ["점수 하락 근거", narrative.negatives.join(" ")],
+    ["장기 성장성 관점", longTermMemo],
     ["최신 재평가", `${escapeHtml(latestNote).replaceAll("\\n", "<br />")} ${escapeHtml(riskTone)}`],
     ["공시/가이던스 근거", filingsHtml],
     ["매크로·섹터 판단", `매크로 레짐 ${scores.macroRegime}, 금리 민감도 ${scores.rateSensitivity}, 섹터 모멘텀 ${scores.sectorMomentum}, 사이클 적합도 ${scores.cycleFit}입니다. Hot CPI와 유가 상승 때문에 ${rateTone} ${sectorTone}`],
@@ -2966,7 +3087,7 @@ function render() {
   ensureRevaluation(company);
   const scores = companyScores(company);
   const composite = calculateComposite(scores);
-  const baseComposite = calculateComposite(company.scores);
+  const baseComposite = calculateComposite(applyGrowthEvaluationFramework(company, company.scores));
   const delta = composite - baseComposite;
   const revision = revisions[company.ticker];
   const revaluationButton = document.querySelector("#applyRevaluation");
