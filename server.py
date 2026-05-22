@@ -70,6 +70,7 @@ def fetch_google_news_items(news_type, ticker="", name="", sector="", category="
         title = item.findtext("title", default="").strip()
         link = item.findtext("link", default="").strip()
         published = item.findtext("pubDate", default="").strip()
+        description = clean_news_snippet(item.findtext("description", default=""))
         source_node = item.find("source")
         source = source_node.text.strip() if source_node is not None and source_node.text else "Google News"
         if title:
@@ -79,6 +80,7 @@ def fetch_google_news_items(news_type, ticker="", name="", sector="", category="
                     "source": source,
                     "published": published,
                     "url": link,
+                    "snippet": description,
                 }
             )
     with ThreadPoolExecutor(max_workers=6) as executor:
@@ -1728,38 +1730,63 @@ def translate_to_korean(text):
     return TRANSLATION_CACHE[text]
 
 
-def extract_article_image(url):
-    if not url:
+def clean_news_snippet(value):
+    if not value:
         return ""
+    text = re.sub(r"<[^>]+>", " ", value)
+    text = html.unescape(text)
+    text = re.sub(r"\s+", " ", text).strip()
+    return text[:320]
+
+
+def extract_article_metadata(url):
+    if not url:
+        return {"image": "", "description": ""}
     if url in IMAGE_CACHE:
         return IMAGE_CACHE[url]
     try:
         body = fetch_text(url, timeout=2)
-        patterns = [
+        image_patterns = [
             r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)["\']',
             r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']og:image["\']',
             r'<meta[^>]+name=["\']twitter:image["\'][^>]+content=["\']([^"\']+)["\']',
             r'<img[^>]+src=["\'](https?://[^"\']+)["\']',
         ]
+        description_patterns = [
+            r'<meta[^>]+property=["\']og:description["\'][^>]+content=["\']([^"\']+)["\']',
+            r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']og:description["\']',
+            r'<meta[^>]+name=["\']description["\'][^>]+content=["\']([^"\']+)["\']',
+            r'<meta[^>]+name=["\']twitter:description["\'][^>]+content=["\']([^"\']+)["\']',
+        ]
         image = ""
-        for pattern in patterns:
+        for pattern in image_patterns:
             match = re.search(pattern, body, flags=re.IGNORECASE)
             if match:
                 image = html.unescape(match.group(1))
                 break
         if image.startswith("//"):
             image = f"https:{image}"
-        IMAGE_CACHE[url] = image if image.startswith("http") else ""
+        description = ""
+        for pattern in description_patterns:
+            match = re.search(pattern, body, flags=re.IGNORECASE)
+            if match:
+                description = clean_news_snippet(match.group(1))
+                break
+        IMAGE_CACHE[url] = {"image": image if image.startswith("http") else "", "description": description}
     except Exception:
-        IMAGE_CACHE[url] = ""
+        IMAGE_CACHE[url] = {"image": "", "description": ""}
     return IMAGE_CACHE[url]
 
 
 def enrich_item(item):
+    metadata = extract_article_metadata(item["url"])
+    snippet = item.get("snippet") or metadata.get("description", "")
     return {
         **item,
         "titleKo": translate_to_korean(item["title"]),
-        "image": extract_article_image(item["url"]),
+        "snippet": snippet,
+        "snippetKo": translate_to_korean(snippet) if snippet else "",
+        "image": metadata.get("image", ""),
     }
 
 

@@ -348,10 +348,37 @@
       </div>
     </div>
 
+    <div id="newsArticleModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="newsArticleTitle">
+      <article class="news-article-modal">
+        <div class="module-heading">
+          <div>
+            <span class="eyebrow">News Brief</span>
+            <h2 id="newsArticleTitle">뉴스 브리프</h2>
+          </div>
+          <button id="newsArticleClose" class="icon-button modal-close" type="button" aria-label="뉴스 브리프 닫기">×</button>
+        </div>
+        <p id="newsArticleMeta" class="news-article-meta"></p>
+        <div id="newsArticleImage" class="news-article-image"></div>
+        <section class="news-article-section">
+          <span>요약</span>
+          <p id="newsArticleSummary"></p>
+        </section>
+        <section class="news-article-section">
+          <span>핵심 포인트</span>
+          <ul id="newsArticlePoints"></ul>
+        </section>
+        <section id="newsArticleImpact" class="news-article-impact"></section>
+        <div class="modal-actions">
+          <a id="newsArticleSource" class="button secondary" href="#" target="_blank" rel="noreferrer">원문 보기</a>
+          <button id="newsArticleCancel" class="button primary" type="button">닫기</button>
+        </div>
+      </article>
+    </div>
+
     <footer class="disclaimer">
       호재야호재는 투자 판단 보조용 정보 도구이며, 투자 자문이나 매수·매도 추천이 아닙니다. 홈 화면과 점수는 최신 뉴스·공시·매크로 흐름을 불러와 갱신합니다.
     </footer>
 
-    <script src="./app.js?v=20260522-sidebar-redesign-3"></script>
+    <script src="./app.js?v=20260522-news-brief-4"></script>
   </body>
 </html>

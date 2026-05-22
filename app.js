@@ -905,6 +905,7 @@ let selectedCompanyFactor = "growth";
 let selectedEnvironmentFactor = "macroRegime";
 let expandedNewsLists = {};
 let newsEvidenceCache = {};
+let newsArticleCache = {};
 let universeLoaded = false;
 let selectedPriceRange = "3M";
 let activeHomeFilter = "all";
@@ -1848,6 +1849,63 @@ function renderHeadlineState(container, message) {
   container.innerHTML = `<div class="headline-placeholder">${escapeHtml(message)}</div>`;
 }
 
+function newsArticleKey(item, listKey, index) {
+  return `${listKey}-${index}-${String(item.url || item.title || "").slice(0, 80)}`;
+}
+
+function splitNewsSourceTitle(title = "") {
+  return String(title || "").replace(/\s+-\s+[^-]+$/, "").trim();
+}
+
+function buildNewsBrief(item) {
+  const title = item.titleKo || item.title || "뉴스 제목 확인 필요";
+  const originalTitle = splitNewsSourceTitle(item.title || title);
+  const snippet = item.snippetKo || item.snippet || "";
+  const tone = classifyHeadlineTone(`${item.title || ""} ${item.snippet || ""}`);
+  const toneText = tone === "positive" ? "긍정 신호" : tone === "negative" ? "부정 신호" : "중립/혼재";
+  const text = `${title} ${snippet}`.toLowerCase();
+  const sectorHints = [];
+  if (/fed|rate|yield|cpi|ppi|inflation|금리|물가|국채/.test(text)) sectorHints.push("금리·물가 민감 종목");
+  if (/ai|nvidia|semiconductor|chip|software|반도체|소프트웨어/.test(text)) sectorHints.push("기술·AI");
+  if (/oil|energy|crude|opec|유가|에너지/.test(text)) sectorHints.push("에너지");
+  if (/bank|credit|loan|financial|은행|금융|신용/.test(text)) sectorHints.push("금융");
+  if (/health|drug|fda|biotech|헬스|의료|제약|바이오/.test(text)) sectorHints.push("헬스케어");
+  const affected = sectorHints.length ? [...new Set(sectorHints)].join(", ") : "시장 전체/관련 종목";
+  const summary = snippet
+    ? snippet
+    : "공개 RSS 제목과 메타 정보를 기준으로 핵심 이슈만 요약했습니다. 원문 전체를 복제하지 않고 투자 영향 중심으로 재구성했습니다.";
+  const points = [
+    `핵심 이벤트: ${originalTitle || title}`,
+    `시장 해석: ${toneText}로 분류되며, 가격·가이던스·섹터 모멘텀 변화 여부를 확인해야 합니다.`,
+    `관련 영향: ${affected}의 external environment 또는 company factors 근거로 참고합니다.`,
+  ];
+  return { title, originalTitle, summary, points, affected, toneText };
+}
+
+function openNewsArticle(key) {
+  const item = newsArticleCache[key];
+  if (!item) return;
+  const brief = buildNewsBrief(item);
+  const modal = document.querySelector("#newsArticleModal");
+  document.querySelector("#newsArticleTitle").textContent = brief.title;
+  document.querySelector("#newsArticleMeta").textContent = `${item.source || "News"} · ${item.published || "Latest"}`;
+  document.querySelector("#newsArticleImage").innerHTML = item.image
+    ? `<img src="${escapeHtml(item.image)}" alt="" referrerpolicy="no-referrer" />`
+    : `<div>${escapeHtml(item.source || "News")}</div>`;
+  document.querySelector("#newsArticleSummary").textContent = brief.summary;
+  document.querySelector("#newsArticlePoints").innerHTML = brief.points.map((point) => `<li>${escapeHtml(point)}</li>`).join("");
+  document.querySelector("#newsArticleImpact").innerHTML = `
+    <strong>${escapeHtml(brief.toneText)}</strong>
+    <p>${escapeHtml(brief.affected)}에 영향을 줄 수 있는 뉴스로 분류했습니다. 점수 반영 시 기업 요인과 매크로·섹터 요인을 분리해 참고합니다.</p>
+  `;
+  document.querySelector("#newsArticleSource").href = item.url || "#";
+  modal.classList.remove("hidden");
+}
+
+function closeNewsArticle() {
+  document.querySelector("#newsArticleModal").classList.add("hidden");
+}
+
 function renderHeadlines(container, items, listKey) {
   if (!items.length) {
     renderHeadlineState(container, "표시할 헤드라인을 찾지 못했습니다.");
@@ -1857,18 +1915,21 @@ function renderHeadlines(container, items, listKey) {
   container.classList.toggle("collapsed", !isExpanded && items.length > 3);
   const headlines = items
     .map(
-      (item) => {
+      (item, index) => {
+        const key = newsArticleKey(item, listKey, index);
+        newsArticleCache[key] = item;
         const image = item.image
           ? `<div class="headline-image"><img src="${escapeHtml(item.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" /></div>`
           : `<div class="headline-image-placeholder">${escapeHtml(item.source || "News")}</div>`;
         return `
-        <a class="headline" href="${escapeHtml(item.url)}" target="_blank" rel="noreferrer">
+        <button class="headline" type="button" data-news-article="${escapeHtml(key)}">
           ${image}
           <div>
             <strong>${escapeHtml(item.titleKo || item.title)}</strong>
             <span>${escapeHtml(item.source)} · ${escapeHtml(item.published || "Latest")}</span>
+            ${item.snippetKo || item.snippet ? `<p>${escapeHtml(item.snippetKo || item.snippet)}</p>` : ""}
           </div>
-        </a>
+        </button>
       `;
       },
     )
@@ -2889,6 +2950,8 @@ document.querySelector("#saveModalSubmit").addEventListener("click", submitSaveM
 document.querySelector("#saveFolderName").addEventListener("keydown", (event) => {
   if (event.key === "Enter") submitSaveModal();
 });
+document.querySelector("#newsArticleClose").addEventListener("click", closeNewsArticle);
+document.querySelector("#newsArticleCancel").addEventListener("click", closeNewsArticle);
 document.querySelector("#myPageNewFolderButton").addEventListener("click", () => {
   currentPage = "myPage";
   render();
@@ -2925,6 +2988,11 @@ document.addEventListener("click", (event) => {
   const modal = document.querySelector("#saveModal");
   if (event.target === modal) {
     closeSaveModal();
+    return;
+  }
+  const newsModal = document.querySelector("#newsArticleModal");
+  if (event.target === newsModal) {
+    closeNewsArticle();
     return;
   }
 
@@ -2969,6 +3037,13 @@ document.addEventListener("click", (event) => {
   if (homeResult) {
     event.preventDefault();
     selectCompany(homeResult.dataset.ticker);
+    return;
+  }
+
+  const newsArticle = event.target.closest("[data-news-article]");
+  if (newsArticle) {
+    event.preventDefault();
+    openNewsArticle(newsArticle.dataset.newsArticle);
     return;
   }
 
