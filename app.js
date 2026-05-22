@@ -1864,6 +1864,27 @@ function buildNewsBrief(item) {
   const tone = classifyHeadlineTone(`${item.title || ""} ${item.snippet || ""}`);
   const toneText = tone === "positive" ? "긍정 신호" : tone === "negative" ? "부정 신호" : "중립/혼재";
   const text = `${title} ${snippet}`.toLowerCase();
+  const reasonSource = snippet || title;
+  const positiveReason = [];
+  const negativeReason = [];
+  if (/record|growth|surge|beat|raise|strong|기록|성장|급증|상향|호조|강세/.test(text)) {
+    positiveReason.push("매출 성장, 실적 호조, 가이던스 상향처럼 기업의 수요나 이익 기대를 높이는 표현이 포함되어 있습니다.");
+  }
+  if (/valuation|stands out|undervalued|discount|가치|저평가|두드러/.test(text)) {
+    positiveReason.push("밸류에이션 매력이나 저평가 가능성을 시사하는 내용이 포함되어 있습니다.");
+  }
+  if (/approval|contract|partnership|order|승인|계약|수주|파트너십/.test(text)) {
+    positiveReason.push("승인, 계약, 수주, 파트너십처럼 향후 매출 가시성을 높일 수 있는 이벤트가 언급되어 있습니다.");
+  }
+  if (/miss|cut|weak|drop|plunge|downgrade|lawsuit|probe|recall|부진|하향|약세|급락|소송|조사|리콜/.test(text)) {
+    negativeReason.push("실적 부진, 가이던스 하향, 주가 급락, 조사·소송처럼 리스크를 키우는 표현이 포함되어 있습니다.");
+  }
+  if (/inflation|rate|yield|cost|margin pressure|금리|물가|비용|마진 압박|국채/.test(text)) {
+    negativeReason.push("금리, 물가, 비용, 마진 압박처럼 밸류에이션이나 수익성에 부담이 될 수 있는 요인이 언급되어 있습니다.");
+  }
+  if (/despite|but|however|although|불구|하지만|반면/.test(text)) {
+    negativeReason.push("긍정적인 숫자와 별개로 상충 요인을 함께 언급해 해석에 주의가 필요합니다.");
+  }
   const sectorHints = [];
   if (/fed|rate|yield|cpi|ppi|inflation|금리|물가|국채/.test(text)) sectorHints.push("금리·물가 민감 종목");
   if (/ai|nvidia|semiconductor|chip|software|반도체|소프트웨어/.test(text)) sectorHints.push("기술·AI");
@@ -1876,10 +1897,16 @@ function buildNewsBrief(item) {
     : "공개 RSS 제목과 메타 정보를 기준으로 핵심 이슈만 요약했습니다. 원문 전체를 복제하지 않고 투자 영향 중심으로 재구성했습니다.";
   const points = [
     `핵심 이벤트: ${originalTitle || title}`,
-    `시장 해석: ${toneText}로 분류되며, 가격·가이던스·섹터 모멘텀 변화 여부를 확인해야 합니다.`,
-    `관련 영향: ${affected}의 external environment 또는 company factors 근거로 참고합니다.`,
+    `기사 근거: ${reasonSource}`,
+    `관련 영향: ${affected}에 직접 또는 간접 영향을 줄 수 있습니다.`,
   ];
-  return { title, originalTitle, summary, points, affected, toneText };
+  const reason =
+    tone === "positive"
+      ? positiveReason[0] || "기사에서 수요, 실적, 밸류에이션 또는 성장 기대를 높일 수 있는 표현이 확인됩니다."
+      : tone === "negative"
+        ? negativeReason[0] || "기사에서 비용, 수요 둔화, 규제, 실적 부진 또는 밸류에이션 부담을 키울 수 있는 표현이 확인됩니다."
+        : [...positiveReason, ...negativeReason][0] || "기사에 긍정 요인과 주의 요인이 함께 있거나 방향성이 뚜렷하지 않습니다.";
+  return { title, originalTitle, summary, points, affected, toneText, reason };
 }
 
 function openNewsArticle(key) {
@@ -1896,7 +1923,7 @@ function openNewsArticle(key) {
   document.querySelector("#newsArticlePoints").innerHTML = brief.points.map((point) => `<li>${escapeHtml(point)}</li>`).join("");
   document.querySelector("#newsArticleImpact").innerHTML = `
     <strong>${escapeHtml(brief.toneText)}</strong>
-    <p>${escapeHtml(brief.affected)}에 영향을 줄 수 있는 뉴스로 분류했습니다. 점수 반영 시 기업 요인과 매크로·섹터 요인을 분리해 참고합니다.</p>
+    <p>${escapeHtml(brief.reason)}</p>
   `;
   document.querySelector("#newsArticleSource").href = item.url || "#";
   modal.classList.remove("hidden");
