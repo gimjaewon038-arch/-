@@ -1943,14 +1943,81 @@ body:has(.app-shell:not(.sidebar-closed)) .sidebar-toggle {
 
 .my-page-layout {
   display: grid;
-  grid-template-columns: minmax(260px, 0.34fr) minmax(0, 1fr);
-  gap: 16px;
+  grid-template-columns: minmax(240px, 0.28fr) minmax(0, 1fr);
+  gap: 18px;
   align-items: start;
+}
+
+.saved-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) repeat(3, minmax(150px, 0.55fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.saved-hero-card,
+.saved-stat-card {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #ffffff;
+  padding: 18px;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.05);
+}
+
+.saved-hero-card {
+  background: linear-gradient(135deg, #111827 0%, #17352f 100%);
+  color: #ffffff;
+}
+
+.saved-hero-card.empty {
+  grid-column: 1 / -1;
+}
+
+.saved-hero-card span,
+.saved-stat-card span {
+  display: block;
+  color: #2563eb;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+
+.saved-hero-card span {
+  color: #9de4d8;
+}
+
+.saved-hero-card strong,
+.saved-stat-card strong {
+  display: block;
+  margin-top: 8px;
+  font-size: 28px;
+  line-height: 1.05;
+  letter-spacing: 0;
+}
+
+.saved-hero-card p,
+.saved-stat-card em {
+  display: block;
+  margin: 10px 0 0;
+  color: #d8e5e1;
+  font-size: 13px;
+  font-style: normal;
+  line-height: 1.45;
+}
+
+.saved-stat-card strong {
+  color: var(--text);
+}
+
+.saved-stat-card em {
+  color: var(--muted);
+  font-weight: 800;
 }
 
 .saved-folder-panel,
 .saved-company-panel {
-  padding: 18px;
+  padding: 16px;
 }
 
 .saved-folder-list,
@@ -2001,8 +2068,8 @@ body:has(.app-shell:not(.sidebar-closed)) .sidebar-toggle {
 .saved-folder > button:first-child {
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: #f8faf9;
-  padding: 12px;
+  background: #ffffff;
+  padding: 13px;
   text-align: left;
   cursor: pointer;
 }
@@ -2043,45 +2110,134 @@ body:has(.app-shell:not(.sidebar-closed)) .sidebar-toggle {
 .saved-company-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 10px;
+  gap: 8px;
   align-items: stretch;
 }
 
 .saved-company-main {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 54px;
-  gap: 16px;
+  grid-template-columns: minmax(190px, 1fr) minmax(112px, 0.35fr) minmax(104px, 0.25fr) 52px;
+  align-items: center;
+  gap: 14px;
   width: 100%;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: #f8faf9;
-  padding: 14px;
+  background: #ffffff;
+  padding: 14px 16px;
   text-align: left;
   cursor: pointer;
+  min-height: 96px;
 }
 
 .saved-company-main:hover {
-  border-color: #9bcac3;
-  background: #eef8f6;
+  border-color: #b8c8ff;
+  background: #f8fbff;
+  transform: translateY(-1px);
+  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.08);
 }
 
+.saved-company-info,
 .saved-company-main strong,
 .saved-company-main span,
 .saved-company-main p {
   display: block;
 }
 
-.saved-company-main span {
+.saved-company-title-row {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.saved-company-title-row strong {
+  font-size: 17px;
+}
+
+.saved-company-title-row span {
   color: var(--muted);
-  font-size: 12px;
-  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 800;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .saved-company-main p {
-  margin: 9px 0 0;
-  color: #475569;
+  margin: 5px 0 0;
+  color: var(--muted);
   font-size: 12px;
-  line-height: 1.45;
+  font-weight: 800;
+}
+
+.saved-company-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.saved-company-tags span {
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #475569;
+  padding: 5px 8px;
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.saved-market-cell {
+  display: grid;
+  gap: 3px;
+  justify-items: stretch;
+}
+
+.saved-market-cell small {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 900;
+  text-align: right;
+}
+
+.saved-mini-chart {
+  width: 124px;
+  height: 46px;
+}
+
+.saved-mini-chart polyline {
+  fill: none;
+  stroke: var(--green);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.saved-mini-chart.negative polyline {
+  stroke: var(--red);
+}
+
+.saved-price-cell {
+  display: grid;
+  gap: 5px;
+  justify-items: end;
+}
+
+.saved-price-cell strong {
+  font-size: 16px;
+}
+
+.saved-price-cell span {
+  border-radius: 999px;
+  padding: 5px 8px;
+  font-size: 12px;
+  font-weight: 900;
+  background: #eefbf5;
+  color: var(--green);
+}
+
+.saved-price-cell span.negative {
+  background: #fff1f2;
+  color: var(--red);
 }
 
 .saved-company-main em {
@@ -2365,6 +2521,7 @@ body:has(.app-shell:not(.sidebar-closed)) .sidebar-toggle {
   .content-grid,
   .research-hero,
   .overview-grid,
+  .saved-overview,
   .price-snapshot,
   .brief-grid,
   .indicator-grid,
@@ -2437,7 +2594,21 @@ body:has(.app-shell:not(.sidebar-closed)) .sidebar-toggle {
   }
 
   .saved-company-main {
-    grid-template-columns: minmax(0, 1fr) 48px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .saved-market-cell,
+  .saved-price-cell {
+    justify-items: start;
+  }
+
+  .saved-market-cell small {
+    text-align: left;
+  }
+
+  .saved-company-main em {
+    width: 100%;
+    height: 38px;
   }
 
   .remove-saved {

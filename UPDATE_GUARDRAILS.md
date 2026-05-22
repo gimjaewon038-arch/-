@@ -29,8 +29,10 @@
 
 - 종목 상세의 저장 버튼, 폴더 선택, 폴더 생성, 폴더별 내 종목 페이지를 유지합니다.
 - 저장 데이터 키는 `hojae.savedFolders.v1`을 유지합니다.
+- 내 페이지는 저장 종목을 단순 목록으로만 보여주지 않고, 폴더 요약, 평균 점수, 상승/하락 우위, 최고 점수, 종목별 가격·등락·미니 그래프를 보여주는 포트폴리오형 화면을 유지합니다.
 - 다음 요소와 흐름은 유지합니다.
   - `myPage`
+  - `savedOverview`
   - `saveModal`
   - 저장/해제 버튼
   - 폴더 생성
@@ -102,7 +104,7 @@
 변경 후 최소한 다음을 확인합니다.
 
 ```bash
-rg -n "newsArticleModal|sidebarFilterChips|sidebarSavedFolders|hojae.savedFolders.v1|뉴스·지표에서 확인한 근거|최종 판단|rotation-board|sector-rank|SCORING_METHOD|중소형 성장주|Company Quality|News & Guidance Signal|Macro & Rates|Sector & Flow|Valuation Pressure|핵심 판단|단기 관점|장기 관점|뉴스·공시 근거|거시경제 영향|섹터 흐름|상충 요인" index.html app.js styles.css UPDATE_GUARDRAILS.md SCORING_METHOD.md README.md
+rg -n "newsArticleModal|sidebarFilterChips|sidebarSavedFolders|hojae.savedFolders.v1|savedOverview|saved-mini-chart|saved-price-cell|뉴스·지표에서 확인한 근거|최종 판단|rotation-board|sector-rank|SCORING_METHOD|중소형 성장주|Company Quality|News & Guidance Signal|Macro & Rates|Sector & Flow|Valuation Pressure|핵심 판단|단기 관점|장기 관점|뉴스·공시 근거|거시경제 영향|섹터 흐름|상충 요인" index.html app.js styles.css UPDATE_GUARDRAILS.md SCORING_METHOD.md README.md
 ```
 
 아래 문구가 `app.js`에 다시 생기면 실패로 봅니다.

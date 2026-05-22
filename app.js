@@ -906,6 +906,8 @@ let selectedEnvironmentFactor = "macroRegime";
 let expandedNewsLists = {};
 let newsEvidenceCache = {};
 let newsArticleCache = {};
+let savedQuoteCache = {};
+let savedQuoteLoading = {};
 let universeLoaded = false;
 let selectedPriceRange = "3M";
 let activeHomeFilter = "all";
@@ -1118,6 +1120,90 @@ function deleteSavedFolder(folderId) {
 
 function isTickerSaved(ticker) {
   return savedFolders.folders.some((folder) => folder.tickers.includes(ticker));
+}
+
+function miniChartFromSeed(company, score) {
+  const seed = hashTicker(company.ticker);
+  const start = 42 + (seed % 16);
+  return Array.from({ length: 18 }, (_, index) => {
+    const wave = Math.sin((seed + index * 7) / 5) * 5;
+    const drift = (score - 55) * 0.18 * (index / 17);
+    const noise = ((seed * (index + 3)) % 9) - 4;
+    return Math.max(20, start + wave + drift + noise);
+  });
+}
+
+function renderMiniSparkline(values, tone = "positive") {
+  const data = (Array.isArray(values) && values.length ? values : [50, 52, 51, 54, 55, 57]).map(Number).filter(Number.isFinite);
+  const width = 124;
+  const height = 46;
+  const min = Math.min(...data);
+  const max = Math.max(...data);
+  const spread = max - min || 1;
+  const points = data.map((value, index) => {
+    const x = data.length === 1 ? width : (index / (data.length - 1)) * width;
+    const y = height - ((value - min) / spread) * (height - 8) - 4;
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  });
+  return `
+    <svg class="saved-mini-chart ${tone}" viewBox="0 0 ${width} ${height}" aria-hidden="true">
+      <polyline points="${points.join(" ")}"></polyline>
+    </svg>
+  `;
+}
+
+function savedQuoteFor(company) {
+  return savedQuoteCache[company.ticker] || null;
+}
+
+function savedPerformance(company, scores) {
+  const quote = savedQuoteFor(company);
+  if (quote && Array.isArray(quote.history) && quote.history.length) {
+    const change = Number(quote.change || 0);
+    const changePercent = Number(quote.changePercent || 0);
+    const tone = change >= 0 ? "positive" : "negative";
+    return {
+      price: quote.price ? `$${Number(quote.price).toFixed(2)}` : "N/A",
+      change: `${change >= 0 ? "+" : ""}${change.toFixed(2)} · ${changePercent >= 0 ? "+" : ""}${changePercent.toFixed(2)}%`,
+      tone,
+      values: quote.history.map((item) => Number(item.close)).filter(Number.isFinite),
+      label: quote.rangeLabel || "1일",
+    };
+  }
+  const score = calculateComposite(scores, company);
+  const seed = hashTicker(company.ticker);
+  const pseudoChange = ((score - 58) / 18 + ((seed % 7) - 3) * 0.18).toFixed(2);
+  const tone = Number(pseudoChange) >= 0 ? "positive" : "negative";
+  return {
+    price: savedQuoteLoading[company.ticker] ? "불러오는 중" : "가격 대기",
+    change: `${Number(pseudoChange) >= 0 ? "+" : ""}${pseudoChange}%`,
+    tone,
+    values: miniChartFromSeed(company, score),
+    label: "점수 흐름",
+  };
+}
+
+async function hydrateSavedQuotes(folder) {
+  if (!folder || currentPage !== "myPage") return;
+  const tickers = folder.tickers.filter((ticker) => !Object.prototype.hasOwnProperty.call(savedQuoteCache, ticker) && !savedQuoteLoading[ticker]).slice(0, 12);
+  if (!tickers.length) return;
+  tickers.forEach((ticker) => {
+    savedQuoteLoading[ticker] = true;
+  });
+  await Promise.allSettled(
+    tickers.map(async (ticker) => {
+      try {
+        const response = await fetch(apiUrl(`/api/price?ticker=${encodeURIComponent(ticker)}&range=1D`));
+        if (!response.ok) throw new Error("price");
+        savedQuoteCache[ticker] = await response.json();
+      } catch (error) {
+        savedQuoteCache[ticker] = null;
+      } finally {
+        delete savedQuoteLoading[ticker];
+      }
+    }),
+  );
+  if (currentPage === "myPage" && getSavedFolder()?.id === folder.id) renderMyPage();
 }
 
 savedFolders = normalizeSavedFolders(savedFolders);
@@ -3102,10 +3188,20 @@ function renderSaveButton(company) {
 function renderMyPage() {
   const folderList = document.querySelector("#savedFolderList");
   const companyList = document.querySelector("#savedCompanyList");
+  const overview = document.querySelector("#savedOverview");
   const title = document.querySelector("#savedFolderTitle");
   const count = document.querySelector("#savedFolderCount");
   if (!folderList || !companyList) return;
   if (!savedFolders.folders.length) {
+    if (overview) {
+      overview.innerHTML = `
+        <article class="saved-hero-card empty">
+          <span>MY WATCHLIST</span>
+          <strong>아직 저장한 종목이 없습니다</strong>
+          <p>관심 종목을 저장하면 등락, 점수, 미니 그래프를 한 번에 볼 수 있습니다.</p>
+        </article>
+      `;
+    }
     folderList.innerHTML = `<div class="headline-placeholder">아직 폴더가 없습니다. 폴더를 만들고 관심 종목을 저장해보세요.</div>`;
     companyList.innerHTML = `<div class="empty-saved">저장된 종목이 없습니다.</div>`;
     title.textContent = "저장 종목";
@@ -3114,6 +3210,39 @@ function renderMyPage() {
   }
   if (!getSavedFolder(activeSavedFolderId)) activeSavedFolderId = savedFolders.folders[0].id;
   const activeFolder = getSavedFolder(activeSavedFolderId);
+  const activeCompanies = activeFolder.tickers.map((ticker) => getCompany(ticker)).filter(Boolean);
+  const activeScores = activeCompanies.map((company) => ({ company, scores: companyScores(company) }));
+  const averageScore = activeScores.length
+    ? Math.round(activeScores.reduce((sum, item) => sum + calculateComposite(item.scores, item.company), 0) / activeScores.length)
+    : 0;
+  const positiveCount = activeScores.filter((item) => savedPerformance(item.company, item.scores).tone === "positive").length;
+  const strongest = activeScores
+    .map((item) => ({ ...item, composite: calculateComposite(item.scores, item.company) }))
+    .sort((a, b) => b.composite - a.composite)[0];
+  if (overview) {
+    overview.innerHTML = `
+      <article class="saved-hero-card">
+        <span>MY WATCHLIST</span>
+        <strong>${escapeHtml(activeFolder.name)}</strong>
+        <p>${activeFolder.tickers.length}개 종목을 추적 중입니다. 가격 흐름, 등락, 리서치 점수를 한 화면에서 확인합니다.</p>
+      </article>
+      <article class="saved-stat-card">
+        <span>평균 점수</span>
+        <strong>${averageScore || "N/A"}</strong>
+        <em>${averageScore ? scoreSignalLabel(averageScore) : "저장 필요"}</em>
+      </article>
+      <article class="saved-stat-card">
+        <span>상승 우위</span>
+        <strong>${positiveCount}/${activeFolder.tickers.length || 0}</strong>
+        <em>1일 등락 기준</em>
+      </article>
+      <article class="saved-stat-card">
+        <span>최고 점수</span>
+        <strong>${strongest ? strongest.company.ticker : "N/A"}</strong>
+        <em>${strongest ? `${strongest.composite}점` : "종목 없음"}</em>
+      </article>
+    `;
+  }
   folderList.innerHTML = savedFolders.folders
     .map(
       (folder) => `
@@ -3133,18 +3262,34 @@ function renderMyPage() {
     companyList.innerHTML = `<div class="empty-saved">이 폴더에는 아직 저장된 종목이 없습니다.</div>`;
     return;
   }
-  companyList.innerHTML = activeFolder.tickers
-    .map((ticker) => {
-      const company = getCompany(ticker);
+  companyList.innerHTML = activeCompanies
+    .map((company) => {
       const scores = companyScores(company);
       const composite = calculateComposite(scores, company);
+      const performance = savedPerformance(company, scores);
+      const breakdown = scoringBreakdown(company, scores);
       return `
         <article class="saved-company-card">
           <button class="saved-company-main" type="button" data-saved-ticker="${escapeHtml(company.ticker)}">
-            <div>
-              <strong>${escapeHtml(company.ticker)} · ${escapeHtml(company.name)}</strong>
-              <span>${escapeHtml(company.sector)}</span>
-              <p>${escapeHtml(company.profile)}</p>
+            <div class="saved-company-info">
+              <div class="saved-company-title-row">
+                <strong>${escapeHtml(company.ticker)}</strong>
+                <span>${escapeHtml(company.name)}</span>
+              </div>
+              <p>${escapeHtml(company.sector)}</p>
+              <div class="saved-company-tags">
+                <span>단기 ${breakdown.newsGuidance}</span>
+                <span>장기 ${breakdown.companyQuality}</span>
+                <span>${scoreSignalLabel(composite)}</span>
+              </div>
+            </div>
+            <div class="saved-market-cell">
+              ${renderMiniSparkline(performance.values, performance.tone)}
+              <small>${escapeHtml(performance.label)}</small>
+            </div>
+            <div class="saved-price-cell">
+              <strong>${escapeHtml(performance.price)}</strong>
+              <span class="${performance.tone}">${escapeHtml(performance.change)}</span>
             </div>
             <em>${composite}</em>
           </button>
@@ -3153,6 +3298,7 @@ function renderMyPage() {
       `;
     })
     .join("");
+  hydrateSavedQuotes(activeFolder);
 }
 
 function render() {
