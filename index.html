@@ -27,16 +27,36 @@
           </div>
         </button>
 
-        <button id="myPageNav" class="sidebar-action" type="button">
-          <span aria-hidden="true">★</span>
-          내 페이지
-        </button>
+        <div class="sidebar-nav" aria-label="주요 화면">
+          <button id="sidebarHomeNav" class="sidebar-action" type="button">
+            <span aria-hidden="true">⌂</span>
+            홈
+          </button>
+          <button id="myPageNav" class="sidebar-action" type="button">
+            <span aria-hidden="true">★</span>
+            내 페이지
+          </button>
+        </div>
 
         <label class="search-field">
-          <span>회사 검색</span>
+          <span>종목 검색</span>
           <input id="companySearch" type="search" placeholder="엔비디아, NVDA, 반도체" autocomplete="off" />
         </label>
 
+        <div id="sidebarFilterChips" class="sidebar-filter-chips" aria-label="사이드바 필터"></div>
+
+        <section class="sidebar-watchlist">
+          <div class="sidebar-section-head">
+            <span>저장 폴더</span>
+            <button id="sidebarNewFolder" type="button" aria-label="새 폴더 만들기">＋</button>
+          </div>
+          <div id="sidebarSavedFolders" class="sidebar-folder-pills"></div>
+        </section>
+
+        <div class="sidebar-section-head">
+          <span>종목</span>
+          <em id="sidebarListMeta"></em>
+        </div>
         <div id="companyList" class="company-list"></div>
 
         <div class="source-card">
@@ -332,6 +352,6 @@
       호재야호재는 투자 판단 보조용 정보 도구이며, 투자 자문이나 매수·매도 추천이 아닙니다. 홈 화면과 점수는 최신 뉴스·공시·매크로 흐름을 불러와 갱신합니다.
     </footer>
 
-    <script src="./app.js?v=20260520-saved-folders-2"></script>
+    <script src="./app.js?v=20260522-sidebar-redesign-3"></script>
   </body>
 </html>

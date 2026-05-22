@@ -908,6 +908,7 @@ let newsEvidenceCache = {};
 let universeLoaded = false;
 let selectedPriceRange = "3M";
 let activeHomeFilter = "all";
+let activeSidebarFilter = "all";
 let activeMarketNewsCategory = "all";
 let marketNewsWarmStarted = false;
 let savedFolders = readStoredJson("hojae.savedFolders.v1", null);
@@ -1516,7 +1517,41 @@ function handleHomeSearchInput() {
 function renderCompanyList() {
   const query = document.querySelector("#companySearch").value;
   const list = document.querySelector("#companyList");
+  const filterChips = document.querySelector("#sidebarFilterChips");
+  const folderPills = document.querySelector("#sidebarSavedFolders");
+  const meta = document.querySelector("#sidebarListMeta");
   list.innerHTML = "";
+  const sidebarFilters = [
+    { key: "all", label: "전체" },
+    { key: "saved", label: "저장" },
+    ...homeFilters.filter((filter) => filter.key !== "all"),
+  ];
+  if (filterChips) {
+    filterChips.innerHTML = sidebarFilters
+      .map(
+        (filter) => `
+          <button class="${filter.key === activeSidebarFilter ? "active" : ""}" type="button" data-sidebar-filter="${escapeHtml(filter.key)}">
+            ${escapeHtml(filter.label)}
+          </button>
+        `,
+      )
+      .join("");
+  }
+  if (folderPills) {
+    folderPills.innerHTML = savedFolders.folders.length
+      ? savedFolders.folders
+          .slice(0, 5)
+          .map(
+            (folder) => `
+              <button type="button" data-sidebar-folder="${escapeHtml(folder.id)}">
+                <strong>${escapeHtml(folder.name)}</strong>
+                <span>${folder.tickers.length}</span>
+              </button>
+            `,
+          )
+          .join("")
+      : `<button type="button" data-sidebar-empty-folder><strong>관심종목</strong><span>0</span></button>`;
+  }
   if (!universeLoaded) {
     const loading = document.createElement("div");
     loading.className = "company-item";
@@ -1524,14 +1559,46 @@ function renderCompanyList() {
     list.appendChild(loading);
   }
 
-  companies
-    .filter((company) => matchesCompanySearch(company, query))
-    .sort((a, b) => searchRelevance(b, query) - searchRelevance(a, query) || a.ticker.localeCompare(b.ticker))
-    .forEach((company) => {
+  const savedTickers = new Set(savedFolders.folders.flatMap((folder) => folder.tickers));
+  const matches = companies
+    .filter((company) => {
+      const searchOk = matchesCompanySearch(company, query);
+      const filterOk =
+        activeSidebarFilter === "saved"
+          ? savedTickers.has(company.ticker)
+          : companyMatchesFilter(company, activeSidebarFilter);
+      return searchOk && filterOk;
+    })
+    .map((company) => ({ company, score: calculateComposite(companyScores(company)), relevance: searchRelevance(company, query) }))
+    .sort((a, b) => {
+      if (query.trim()) return b.relevance - a.relevance || b.score - a.score || a.company.ticker.localeCompare(b.company.ticker);
+      const savedDelta = Number(savedTickers.has(b.company.ticker)) - Number(savedTickers.has(a.company.ticker));
+      return savedDelta || b.score - a.score || a.company.ticker.localeCompare(b.company.ticker);
+    })
+    .slice(0, query.trim() ? 80 : 120);
+  if (meta) meta.textContent = `${matches.length}개`;
+  if (!matches.length) {
+    const empty = document.createElement("div");
+    empty.className = "company-empty";
+    empty.textContent = "검색 결과가 없습니다.";
+    list.appendChild(empty);
+    return;
+  }
+  matches.forEach(({ company, score }) => {
       const button = document.createElement("button");
       button.className = `company-item ${company.ticker === selectedTicker ? "active" : ""}`;
       button.type = "button";
-      button.innerHTML = `<strong>${company.ticker} · ${company.name}</strong><span>${company.sector}</span>`;
+      const saved = savedTickers.has(company.ticker);
+      button.innerHTML = `
+        <span class="company-item-main">
+          <strong>${company.ticker} · ${company.name}</strong>
+          <span>${company.sector}</span>
+        </span>
+        <span class="company-item-side">
+          <em>${score}</em>
+          <i>${saved ? "★" : ""}</i>
+        </span>
+      `;
       button.addEventListener("click", () => selectCompany(company.ticker));
       list.appendChild(button);
     });
@@ -2799,6 +2866,12 @@ document.querySelector("#brandHome").addEventListener("click", () => {
   document.body.classList.remove("sidebar-open");
   render();
 });
+document.querySelector("#sidebarHomeNav").addEventListener("click", () => {
+  currentPage = "overview";
+  document.querySelector(".app-shell").classList.add("sidebar-closed");
+  document.body.classList.remove("sidebar-open");
+  render();
+});
 document.querySelector("#myPageNav").addEventListener("click", () => {
   currentPage = "myPage";
   document.querySelector(".app-shell").classList.add("sidebar-closed");
@@ -2835,6 +2908,13 @@ document.querySelector("#myPageFolderName").addEventListener("keydown", (event) 
     document.querySelector("#myPageInlineFolderButton").click();
   }
 });
+document.querySelector("#sidebarNewFolder").addEventListener("click", () => {
+  currentPage = "myPage";
+  document.querySelector(".app-shell").classList.add("sidebar-closed");
+  document.body.classList.remove("sidebar-open");
+  render();
+  document.querySelector("#myPageFolderName").focus();
+});
 document.querySelector("#timelineToggle").addEventListener("click", (event) => {
   event.stopPropagation();
   const popover = document.querySelector("#timelinePopover");
@@ -2853,6 +2933,35 @@ document.addEventListener("click", (event) => {
     event.preventDefault();
     activeHomeFilter = homeFilter.dataset.homeFilter || "all";
     renderHomeSearch();
+    return;
+  }
+
+  const sidebarFilter = event.target.closest("[data-sidebar-filter]");
+  if (sidebarFilter) {
+    event.preventDefault();
+    activeSidebarFilter = sidebarFilter.dataset.sidebarFilter || "all";
+    renderCompanyList();
+    return;
+  }
+
+  const sidebarFolder = event.target.closest("[data-sidebar-folder]");
+  if (sidebarFolder) {
+    event.preventDefault();
+    activeSavedFolderId = sidebarFolder.dataset.sidebarFolder;
+    currentPage = "myPage";
+    document.querySelector(".app-shell").classList.add("sidebar-closed");
+    document.body.classList.remove("sidebar-open");
+    render();
+    return;
+  }
+
+  const sidebarEmptyFolder = event.target.closest("[data-sidebar-empty-folder]");
+  if (sidebarEmptyFolder) {
+    event.preventDefault();
+    currentPage = "myPage";
+    document.querySelector(".app-shell").classList.add("sidebar-closed");
+    document.body.classList.remove("sidebar-open");
+    render();
     return;
   }
 
