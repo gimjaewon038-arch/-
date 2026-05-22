@@ -1184,55 +1184,114 @@ function factorNarrative(key, company, scores) {
   const narrative = getNarrative(company);
   const apiReval = getCachedRevaluation(company.ticker);
   const apiEvidence = apiReval && apiReval.evidenceByFactor ? apiReval.evidenceByFactor[key] : null;
-  const evidenceHeadline = Array.isArray(apiEvidence) && apiEvidence.length ? `헤드라인: ${apiEvidence[0]}` : "";
-  const apiImpact = apiReval && apiReval.scoreImpact && apiReval.scoreImpact.scores ? apiReval.scoreImpact : null;
-  const delta = apiImpact ? Number(apiImpact.scores?.[key] || 0) : 0;
-  const deltaText = apiImpact && delta ? `이번 재평가 조정 ${delta > 0 ? "+" : ""}${delta}` : "";
+  const evidenceHeadline = Array.isArray(apiEvidence) && apiEvidence.length ? apiEvidence[0] : "";
   const positive = narrative.positives[0] || evidenceHeadline || latestRevaluationNotes[company.ticker] || company.profile;
   const negative = narrative.negatives[0] || "금리와 섹터 흐름은 점수의 할인 요인입니다.";
+  const explainPositive = (text) => explainNewsReason(text, "positive");
+  const explainNegative = (text) => explainNewsReason(text, "negative");
+  const macroEvidence = macroEvidenceText(company);
   const map = {
     growth: {
-      evidence: [positive, `${deltaText || `가이던스 ${scores.guidance}점과 섹터 모멘텀 ${scores.sectorMomentum}점이 성장 점수의 확인 지표입니다.`}`],
-      conflict: `${negative} 그래서 성장 스토리가 있어도 수요 확인과 마진 동반 여부를 같이 봅니다.`,
+      evidence: [positive, explainPositive(positive)],
+      conflict: `${explainNegative(negative)} 따라서 성장 뉴스가 있어도 실제 수요와 마진이 함께 확인되는지가 최종 판단의 핵심입니다.`,
     },
     profitability: {
-      evidence: [narrative.positives[1] || positive, `${deltaText || `수익성 ${scores.profitability}점은 마진 방어력과 비용 통제 신호를 같이 반영합니다.`}`],
-      conflict: `${negative} 매출 성장이 좋아도 비용 증가나 전망 하향이 나오면 수익성 점수는 내려갑니다.`,
+      evidence: [narrative.positives[1] || positive, explainPositive(narrative.positives[1] || positive)],
+      conflict: `${explainNegative(negative)} 매출 성장이 좋아도 비용 증가나 가격 경쟁이 같이 나오면 수익성 판단은 보수적으로 봅니다.`,
     },
     fundamentals: {
-      evidence: [positive, `${deltaText || `펀더멘탈은 현금흐름, 경쟁 우위, 재무 체력, 반복매출 성격을 함께 봅니다.`}`],
-      conflict: `${narrative.conflict} 좋은 뉴스가 단기 이벤트인지 구조적 체력 개선인지를 나눠 반영했습니다.`,
+      evidence: [positive, explainPositive(positive)],
+      conflict: "최종 판단은 일회성 뉴스인지, 반복 매출·현금흐름·경쟁우위처럼 구조적 체력을 높이는 변화인지로 나눠 봅니다.",
     },
     guidance: {
-      evidence: [getLatestRevaluationNote(company) || positive, `${deltaText || `경영진 전망, 실적 발표, 공시, 최근 수요 뉴스가 가이던스 점수의 직접 근거입니다.`}`],
-      conflict: `${negative} 긍정 뉴스와 부정 뉴스가 상충하면 다음 분기 가시성에 더 큰 영향을 주는 쪽을 우선했습니다.`,
+      evidence: [getLatestRevaluationNote(company) || positive, explainPositive(getLatestRevaluationNote(company) || positive)],
+      conflict: `${explainNegative(negative)} 긍정 뉴스와 부정 뉴스가 같이 있을 때는 다음 분기 매출·마진 가시성을 더 직접적으로 흔드는 쪽을 더 중요하게 봅니다.`,
     },
     companyRisk: {
-      evidence: [negative, `${deltaText || `리스크 점수는 높을수록 부담이며 composite score에서는 100점에서 차감됩니다.`}`],
-      conflict: `${positive} 다만 긍정 뉴스가 있어도 규제, 밸류에이션, 재무 부담이 크면 리스크 할인은 남깁니다.`,
+      evidence: [negative, explainNegative(negative)],
+      conflict: `${explainPositive(positive)} 다만 긍정 뉴스가 있어도 규제, 밸류에이션 부담, 재무 부담이 크면 리스크 판단은 남겨둡니다.`,
     },
     macroRegime: {
-      evidence: [`${macroState.cpi.label} ${macroState.cpi.value}, ${macroState.tenYear.label} ${macroState.tenYear.value}, ${macroState.ism.label} ${macroState.ism.value}를 종목 민감도에 매핑했습니다. ${deltaText}`.trim(), positive],
-      conflict: `${narrative.conflict} 특히 회사 뉴스와 매크로 방향이 반대일 때는 외부 환경 점수를 독립적으로 낮춥니다.`,
+      evidence: [macroEvidence, macroReasonText(company)],
+      conflict: "회사 뉴스가 좋아도 물가·금리·경기 방향이 불리하면 밸류에이션이나 수요 기대가 눌릴 수 있어 최종 판단을 보수적으로 둡니다.",
     },
     rateSensitivity: {
-      evidence: [`듀레이션 민감도 ${company.sensitivity.duration.toFixed(2)}와 10년물 ${macroState.tenYear.value}를 반영했습니다. ${deltaText}`.trim(), `금리 민감도 점수 ${scores.rateSensitivity}점은 높을수록 현재 금리 환경을 잘 견딘다는 뜻입니다.`],
-      conflict: company.sensitivity.duration > 0.7 ? "장기 성장주는 좋은 실적 뉴스가 나와도 금리 상승이 멀티플을 압박해 점수 상승을 제한합니다." : "금리 상승이 모든 종목에 악재는 아닙니다. 은행·에너지·현금흐름 우량주는 상대적으로 방어적일 수 있습니다.",
+      evidence: [`10년물 금리: ${macroState.tenYear.value} · ${macroState.tenYear.trend}`, rateReasonText(company)],
+      conflict: company.sensitivity.duration > 0.7 ? "장기 성장주는 좋은 실적 뉴스가 나와도 금리 상승이 미래 현금흐름의 현재가치를 낮춰 밸류에이션을 압박할 수 있습니다." : "금리 상승이 모든 종목에 악재는 아닙니다. 은행·에너지·현금흐름 우량주는 상대적으로 방어적일 수 있습니다.",
     },
     policyImpact: {
-      evidence: [`정책 민감도 ${company.sensitivity.policy.toFixed(2)}와 업종별 규제·보조금·정부 지출 뉴스를 반영했습니다. ${deltaText}`.trim(), narrative.negatives[1] || negative],
-      conflict: "정책은 호재와 악재가 동시에 존재할 수 있어, 수요를 키우는 정책과 규제를 강화하는 정책을 분리해 보수적으로 반영했습니다.",
+      evidence: [policyReasonText(company), explainNegative(narrative.negatives[1] || negative)],
+      conflict: "정책 뉴스는 수요를 키우는 지원책과 비용을 높이는 규제가 동시에 나올 수 있어, 어느 쪽이 실적에 더 직접적인지로 최종 판단합니다.",
     },
     sectorMomentum: {
-      evidence: [`메인 섹터 그래프에서 ${company.sector} 관련 상대강도와 동종 업종 뉴스 흐름을 반영했습니다. ${deltaText}`.trim(), `현재 섹터 모멘텀은 ${scores.sectorMomentum}점으로 ${scoreBandText(scores.sectorMomentum)} 구간입니다.`],
-      conflict: "개별 기업 뉴스가 좋아도 같은 섹터에서 자금이 빠지면 단기 점수 상승은 제한됩니다. 반대로 섹터 자금 유입은 약한 기업 뉴스 일부를 완충할 수 있습니다.",
+      evidence: [sectorMomentumText(company), explainPositive(positive)],
+      conflict: "개별 기업 뉴스가 좋아도 같은 섹터에서 자금이 빠지면 주가 반응이 약해질 수 있습니다. 반대로 섹터 자금 유입은 개별 뉴스의 힘을 키울 수 있습니다.",
     },
     cycleFit: {
-      evidence: [`경기 민감도 ${company.sensitivity.cyclical.toFixed(2)}와 현재 물가·유가·소비·제조업 흐름을 연결했습니다. ${deltaText}`.trim(), getLatestRevaluationNote(company) || positive],
-      conflict: "현재 경기 국면과 사업모델이 맞으면 뉴스 반영 속도를 높이고, 어긋나면 좋은 뉴스라도 지속성을 낮게 봅니다.",
+      evidence: [cycleReasonText(company), getLatestRevaluationNote(company) || positive],
+      conflict: "현재 경기 국면과 사업모델이 맞으면 좋은 뉴스가 더 오래 반영될 수 있고, 어긋나면 같은 뉴스라도 지속성을 낮게 봅니다.",
     },
   };
   return map[key];
+}
+
+function explainNewsReason(text = "", fallbackTone = "mixed") {
+  const raw = String(text || "").trim();
+  const lower = raw.toLowerCase();
+  if (/record|growth|surge|beat|raise|strong|기록|성장|급증|상향|호조|강세/.test(lower)) {
+    return "기사에 매출 성장, 실적 호조, 가이던스 상향처럼 수요와 이익 기대를 높이는 표현이 들어 있어 긍정 근거로 봅니다.";
+  }
+  if (/valuation|stands out|undervalued|discount|가치|저평가|두드러/.test(lower)) {
+    return "기사에 밸류에이션 매력이나 저평가 가능성을 시사하는 표현이 있어 긍정 근거로 봅니다.";
+  }
+  if (/approval|contract|partnership|order|승인|계약|수주|파트너십/.test(lower)) {
+    return "기사에 승인, 계약, 수주, 파트너십처럼 향후 매출 가시성을 높일 수 있는 이벤트가 들어 있습니다.";
+  }
+  if (/miss|cut|weak|drop|plunge|downgrade|lawsuit|probe|recall|부진|하향|약세|급락|소송|조사|리콜/.test(lower)) {
+    return "기사에 실적 부진, 가이던스 하향, 약세, 조사·소송처럼 리스크를 키우는 표현이 들어 있어 부정 근거로 봅니다.";
+  }
+  if (/inflation|rate|yield|cost|margin pressure|금리|물가|비용|마진 압박|국채/.test(lower)) {
+    return "기사에 금리, 물가, 비용, 마진 압박처럼 밸류에이션이나 수익성에 부담이 될 수 있는 요인이 들어 있습니다.";
+  }
+  if (/despite|but|however|although|불구|하지만|반면/.test(lower)) {
+    return "기사 안에 긍정적인 숫자와 주의할 요인이 함께 있어 한쪽 방향으로만 보기 어렵습니다.";
+  }
+  if (fallbackTone === "positive") return "기사 내용이 수요, 실적, 성장 기대를 훼손하기보다 지지하는 방향이라 긍정 근거로 봅니다.";
+  if (fallbackTone === "negative") return "기사 내용이 비용, 수요 둔화, 규제, 밸류에이션 부담을 키울 수 있어 부정 근거로 봅니다.";
+  return "기사 내용만으로 방향성이 뚜렷하지 않아 긍정 요인과 주의 요인을 함께 확인해야 합니다.";
+}
+
+function macroEvidenceText(company) {
+  return `CPI ${macroState.cpi.value}, 10년물 금리 ${macroState.tenYear.value}, 경기/유가 지표 ${macroState.ism.value}`;
+}
+
+function macroReasonText(company) {
+  if (company.sensitivity.duration > 0.7) return "이 종목은 미래 성장 기대가 밸류에이션에 많이 반영되는 편이라 물가와 장기금리가 높을수록 부담이 커집니다.";
+  if (company.sensitivity.cyclical > 0.65) return "이 종목은 경기와 소비 흐름에 민감해 물가·유가가 수요나 마진을 흔들 수 있습니다.";
+  return "이 종목은 매크로 변화의 직접 영향은 제한적이지만, 시장 전체 할인율과 섹터 선호 변화에는 영향을 받을 수 있습니다.";
+}
+
+function rateReasonText(company) {
+  if (company.sensitivity.duration > 0.7) return "금리가 높아지면 먼 미래의 성장 기대를 현재 가치로 할인하는 폭이 커져 고성장주의 멀티플이 압박받을 수 있습니다.";
+  if (company.sensitivity.duration < 0) return "금리 상승이 일부 이자수익이나 현금흐름 방어력에는 우호적으로 작용할 수 있습니다.";
+  return "금리 변화의 영향은 중간 수준이며, 실적과 현금흐름이 금리 부담을 상쇄하는지가 중요합니다.";
+}
+
+function policyReasonText(company) {
+  if (company.sensitivity.policy > 0.7) return `${company.sector}는 규제, 보조금, 정부 지출 변화가 실적 기대에 직접 영향을 줄 수 있는 업종입니다.`;
+  return `${company.sector}는 정책 변화의 직접 영향보다 수요, 마진, 경쟁 구도가 더 중요한 업종입니다.`;
+}
+
+function sectorMomentumText(company) {
+  const matched = sectors.find((item) => company.sector.includes(item.name) || item.name.includes(company.sector.split(" ")[0]));
+  if (matched) return `${matched.name} 섹터는 ${matched.cycle} 흐름을 보이고 있습니다.`;
+  return `${company.sector} 관련 동종 업종의 뉴스와 자금 흐름을 함께 봅니다.`;
+}
+
+function cycleReasonText(company) {
+  if (company.sensitivity.cyclical > 0.65) return "이 종목은 경기 확장, 소비 회복, 기업 투자 증가가 실적 기대를 키울 수 있는 경기민감 성격이 강합니다.";
+  if (company.sensitivity.cyclical < 0.35) return "이 종목은 경기 변동보다 구조적 수요나 방어적 현금흐름이 더 중요한 편입니다.";
+  return "이 종목은 경기 흐름과 구조적 성장 요인이 함께 작용하므로 어느 쪽 신호가 더 강한지 확인해야 합니다.";
 }
 
 function buildTimeline(company) {
@@ -1612,13 +1671,13 @@ function renderFactorDetail(containerId, key, company, scores) {
     <h3>${factorLabel(key)} · ${scores[key]}점</h3>
     <p>${detail.reason}</p>
     <div class="reason-block positive">
-      <strong>점수에 반영한 뉴스·근거</strong>
+      <strong>뉴스·지표에서 확인한 근거</strong>
       <ul>
         ${detail.evidence.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}
       </ul>
     </div>
     <div class="reason-block mixed">
-      <strong>상충 요인과 최종 판단</strong>
+      <strong>최종 판단</strong>
       <p>${escapeHtml(detail.conflict)}</p>
     </div>
     <ul>
