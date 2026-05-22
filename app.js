@@ -1142,20 +1142,103 @@ function mergeScores(company, changedScores, keys) {
   revision.scores = next;
 }
 
-function calculateComposite(scores) {
-  const companyPart =
-    scores.growth * 0.18 +
-    scores.profitability * 0.17 +
-    scores.fundamentals * 0.18 +
-    scores.guidance * 0.13 +
-    (100 - scores.companyRisk) * 0.09;
-  const externalPart =
-    scores.macroRegime * 0.08 +
-    scores.rateSensitivity * 0.06 +
-    scores.policyImpact * 0.04 +
-    scores.sectorMomentum * 0.04 +
-    scores.cycleFit * 0.03;
-  return clamp(companyPart + externalPart);
+function scoreSignalLabel(score) {
+  if (score >= 80) return "강한 긍정 신호";
+  if (score >= 65) return "긍정 우위";
+  if (score >= 50) return "중립·확인 필요";
+  if (score >= 35) return "부정 우위";
+  return "강한 부정 신호";
+}
+
+function newsEvidenceStrength(text = "") {
+  const lower = String(text || "").toLowerCase();
+  if (/revenue|eps|margin|cash flow|guidance|earnings|beat|miss|raise|cut|contract|approval|regulatory|inventory|demand|매출|eps|마진|현금흐름|가이던스|실적|상향|하향|계약|승인|규제|재고|수요/.test(lower)) return 90;
+  if (/analyst|price target|upgrade|downgrade|sector|etf|competitor|product|policy|rate|inflation|목표주가|상향|하향|섹터|경쟁사|제품|정책|금리|물가/.test(lower)) return 70;
+  if (/rumor|reportedly|shares|stock moves|interest|ai 기대|루머|주가|관심|기대감/.test(lower)) return 42;
+  return 55;
+}
+
+function newsGuidanceSignalScore(company, scores) {
+  const narrative = getNarrative(company);
+  const evidence = [...(narrative.positives || []), ...(narrative.negatives || [])].filter(Boolean);
+  const evidenceStrength = evidence.length ? clamp(evidence.reduce((sum, item) => sum + newsEvidenceStrength(item), 0) / evidence.length) : 55;
+  const positiveTilt = clamp(50 + ((narrative.positives || []).length - (narrative.negatives || []).length) * 8);
+  return clamp(scores.guidance * 0.42 + scores.growth * 0.22 + scores.profitability * 0.1 + (100 - scores.companyRisk) * 0.08 + evidenceStrength * 0.1 + positiveTilt * 0.08);
+}
+
+function companyQualityScore(company, scores) {
+  const longTerm = longTermGrowthAssessment(company, scores);
+  if (longTerm.isSmallMid) {
+    return clamp(
+      scores.growth * 0.26 +
+        scores.fundamentals * 0.2 +
+        scores.guidance * 0.17 +
+        longTerm.companyGrowth * 0.17 +
+        longTerm.fieldGrowth * 0.1 +
+        scores.profitability * 0.05 +
+        (100 - scores.companyRisk) * 0.05,
+    );
+  }
+  return clamp(scores.growth * 0.22 + scores.profitability * 0.22 + scores.fundamentals * 0.28 + scores.guidance * 0.12 + (100 - scores.companyRisk) * 0.16);
+}
+
+function macroRatesScore(scores) {
+  return clamp(scores.macroRegime * 0.55 + scores.rateSensitivity * 0.45);
+}
+
+function sectorFlowScore(scores) {
+  return clamp(scores.sectorMomentum * 0.6 + scores.cycleFit * 0.4);
+}
+
+function valuationPressureScore(company, scores) {
+  const durationPenalty = Math.max(0, company.sensitivity.duration) * 18;
+  const growthPremiumPenalty = Math.max(0, scores.growth - 75) * 0.28;
+  const profitabilitySupport = scores.profitability * 0.14;
+  const riskSupport = (100 - scores.companyRisk) * 0.18;
+  return clamp(68 - durationPenalty - growthPremiumPenalty + profitabilitySupport + riskSupport);
+}
+
+function scorePillText(score) {
+  return `${score}점 · ${scoreSignalLabel(score)}`;
+}
+
+function scoringBreakdown(company, scores) {
+  const longTerm = longTermGrowthAssessment(company, scores);
+  const companyQuality = companyQualityScore(company, scores);
+  const newsGuidance = newsGuidanceSignalScore(company, scores);
+  const macroRates = macroRatesScore(scores);
+  const sectorFlow = sectorFlowScore(scores);
+  const valuation = valuationPressureScore(company, scores);
+  const weights = longTerm.isSmallMid
+    ? { companyQuality: 0.4, newsGuidance: 0.2, macroRates: 0.17, sectorFlow: 0.19, valuation: 0.04 }
+    : { companyQuality: 0.35, newsGuidance: 0.25, macroRates: 0.2, sectorFlow: 0.15, valuation: 0.05 };
+  const composite = clamp(
+    companyQuality * weights.companyQuality +
+      newsGuidance * weights.newsGuidance +
+      macroRates * weights.macroRates +
+      sectorFlow * weights.sectorFlow +
+      valuation * weights.valuation,
+  );
+  return { companyQuality, newsGuidance, macroRates, sectorFlow, valuation, weights, composite, longTerm };
+}
+
+function calculateComposite(scores, company = null) {
+  if (!company) {
+    const companyPart =
+      scores.growth * 0.18 +
+      scores.profitability * 0.17 +
+      scores.fundamentals * 0.18 +
+      scores.guidance * 0.13 +
+      (100 - scores.companyRisk) * 0.09;
+    const externalPart =
+      scores.macroRegime * 0.08 +
+      scores.rateSensitivity * 0.06 +
+      scores.policyImpact * 0.04 +
+      scores.sectorMomentum * 0.04 +
+      scores.cycleFit * 0.03;
+    return clamp(companyPart + externalPart);
+  }
+  return scoringBreakdown(company, scores).composite;
 }
 
 function companyPartScore(scores) {
@@ -1264,7 +1347,7 @@ function liveNewsNarrative(company) {
 function refreshDetailRationale(company) {
   if (currentPage !== "detail" || selectedTicker !== company.ticker) return;
   const scores = companyScores(company);
-  const composite = calculateComposite(scores);
+  const composite = calculateComposite(scores, company);
   renderCompositeSummary(company, scores, composite);
   renderFactorSections(company, scores);
   renderMemo(company, scores, composite);
@@ -1655,7 +1738,7 @@ function renderHomeSearch() {
       const filterMatches = query ? true : companyMatchesFilter(company, activeHomeFilter);
       return filterMatches && homeSearchMatches(company, query);
     })
-    .map((company) => ({ company, score: calculateComposite(companyScores(company)), relevance: searchRelevance(company, query) }))
+    .map((company) => ({ company, score: calculateComposite(companyScores(company), company), relevance: searchRelevance(company, query) }))
     .sort((a, b) => b.relevance - a.relevance || b.score - a.score)
     .slice(0, 9);
 
@@ -1741,7 +1824,7 @@ function renderCompanyList() {
           : companyMatchesFilter(company, activeSidebarFilter);
       return searchOk && filterOk;
     })
-    .map((company) => ({ company, score: calculateComposite(companyScores(company)), relevance: searchRelevance(company, query) }))
+    .map((company) => ({ company, score: calculateComposite(companyScores(company), company), relevance: searchRelevance(company, query) }))
     .sort((a, b) => {
       if (query.trim()) return b.relevance - a.relevance || b.score - a.score || a.company.ticker.localeCompare(b.company.ticker);
       const savedDelta = Number(savedTickers.has(b.company.ticker)) - Number(savedTickers.has(a.company.ticker));
@@ -1931,13 +2014,14 @@ function renderMarketBrief() {
 
 function renderCompositeSummary(company, scores, composite) {
   const narrative = getNarrative(company);
+  const breakdown = scoringBreakdown(company, scores);
   const longTerm = longTermGrowthAssessment(company, scores);
   const longTermText = longTerm.isSmallMid
     ? ` 중소형 성장주 관점에서는 ${longTerm.theme.label}의 분야 성장성과 회사 장기 성장성(${longTerm.companyGrowth}점)을 함께 보되, ${longTerm.conversionRisk}`
     : "";
   document.querySelector("#compositeSummary").innerHTML = `
-    <strong>회사 ${companyPartScore(scores)}점 · 외부환경 ${externalPartScore(scores)}점</strong>
-    <span>${escapeHtml(`${narrative.conflict}${longTermText}`)}</span>
+    <strong>${scorePillText(composite)} · 단기 ${breakdown.newsGuidance}점 · 장기 ${breakdown.companyQuality}점</strong>
+    <span>${escapeHtml(`회사 품질 ${breakdown.companyQuality}점, 뉴스·가이던스 ${breakdown.newsGuidance}점, 매크로·금리 ${breakdown.macroRates}점, 섹터·자금흐름 ${breakdown.sectorFlow}점, 밸류에이션 부담 ${breakdown.valuation}점으로 나눠 봅니다. ${narrative.conflict}${longTermText}`)}</span>
   `;
 }
 
@@ -2770,6 +2854,7 @@ function renderMemo(company, scores, composite) {
   const narrative = getNarrative(company);
   const apiReval = getCachedRevaluation(company.ticker);
   const latestNote = getLatestRevaluationNote(company);
+  const breakdown = scoringBreakdown(company, scores);
   const riskTone = scores.companyRisk >= 55 ? "리스크가 높은 편이라 점수 상승에도 확신도는 제한됩니다." : "리스크가 통제 가능한 수준이라 펀더멘탈 점수의 설명력이 높습니다.";
   const rateTone = scores.rateSensitivity < 50 ? "현재 금리 레벨은 밸류에이션에 부담입니다." : "현재 금리 환경은 비즈니스 모델에 중립 이상으로 작용합니다.";
   const policyTone = scores.policyImpact < 55 ? "정책 변수는 단기 불확실성으로 남아 있습니다." : "정책 환경은 상대적으로 우호적이거나 관리 가능한 수준입니다.";
@@ -2778,6 +2863,15 @@ function renderMemo(company, scores, composite) {
   const longTermMemo = longTerm.isSmallMid
     ? `${company.name}은 중소형 성장주 관점에서 ${longTerm.theme.label}의 구조 성장성을 함께 봅니다. 회사 장기 성장성 ${longTerm.companyGrowth}점, 분야 성장성 ${longTerm.fieldGrowth}점이며, ${longTerm.conversionRisk}`
     : `${company.name}은 장기 관점에서 시장 성장률, 경쟁우위, 반복매출·현금흐름 지속성을 함께 봅니다. 현재는 ${company.sector}의 수요 지속성과 수익성 방어력이 핵심입니다.`;
+  const shortTermMemo = `단기 신호는 ${scorePillText(breakdown.newsGuidance)}입니다. 최근 뉴스·공시, 가이던스 톤, 실적 기대, 금리·CPI·FOMC, 섹터 자금 이동을 함께 봅니다. ${latestNote}`;
+  const macroMemo = `매크로·금리 ${breakdown.macroRates}점입니다. CPI ${macroState.cpi.value}, 10년물 금리 ${macroState.tenYear.value}, 경기/유가 ${macroState.ism.value}를 ${company.name}의 금리 민감도 ${company.sensitivity.duration.toFixed(2)}와 경기 민감도 ${company.sensitivity.cyclical.toFixed(2)}에 연결해 봅니다. ${rateTone}`;
+  const sectorMemo = `섹터·자금흐름 ${breakdown.sectorFlow}점입니다. ${sectorMomentumText(company)} ${sectorTone}`;
+  const valuationMemo = `밸류에이션 부담은 ${breakdown.valuation}점입니다. 고성장 기대가 이미 가격에 많이 들어간 종목은 좋은 뉴스가 나와도 금리와 멀티플 부담 때문에 종합 점수 상승폭이 제한됩니다.`;
+  const evidenceMemo = [...(narrative.positives || []), ...(narrative.negatives || [])]
+    .slice(0, 4)
+    .map((item) => `- ${item}`)
+    .join("<br />");
+  const finalMemo = `${company.name}의 현재 종합 평가는 ${scorePillText(composite)}입니다. ${composite >= 65 ? "우호적인 근거가 더 많지만, 가격·금리·실적 확인 과제는 분리해서 봅니다." : composite >= 50 ? "긍정과 부정 근거가 섞여 있어 추가 실적·가이던스 확인이 필요합니다." : "부담 요인이 우세하므로 수요 회복, 마진 개선, 리스크 완화가 확인되어야 합니다."}`;
   const filings = Array.isArray(apiReval?.filings) ? apiReval.filings.slice(0, 5) : [];
   const filingsHtml = filings.length
     ? `<ul class="memo-list">${filings
@@ -2788,14 +2882,16 @@ function renderMemo(company, scores, composite) {
         .join("")}</ul>`
     : "<p>최근 공시(SEC EDGAR)를 불러오는 중이거나, 티커 매핑이 필요합니다.</p>";
   const cards = [
-    ["Composite 결론", `종합 ${composite}점은 회사 자체 ${companyPartScore(scores)}점, 외부 환경 ${externalPartScore(scores)}점을 합산한 결과입니다. ${narrative.conflict}`],
-    ["점수 상승 근거", narrative.positives.join(" ")],
-    ["점수 하락 근거", narrative.negatives.join(" ")],
-    ["장기 성장성 관점", longTermMemo],
-    ["최신 재평가", `${escapeHtml(latestNote).replaceAll("\\n", "<br />")} ${escapeHtml(riskTone)}`],
+    ["핵심 판단", `종합 ${composite}점은 ${scoreSignalLabel(composite)} 구간입니다. 회사 품질 ${breakdown.companyQuality}점, 뉴스·가이던스 ${breakdown.newsGuidance}점, 매크로·금리 ${breakdown.macroRates}점, 섹터·자금흐름 ${breakdown.sectorFlow}점, 밸류에이션 부담 ${breakdown.valuation}점을 종합했습니다.`],
+    ["단기 관점", shortTermMemo],
+    ["장기 관점", longTermMemo],
+    ["뉴스·공시 근거", evidenceMemo || "아직 강한 신규 뉴스 근거가 없어서 기존 유효 뉴스와 공시를 유지합니다."],
+    ["거시경제 영향", macroMemo],
+    ["섹터 흐름", sectorMemo],
+    ["상충 요인", `${narrative.conflict} ${valuationMemo} ${riskTone}`],
     ["공시/가이던스 근거", filingsHtml],
-    ["매크로·섹터 판단", `매크로 레짐 ${scores.macroRegime}, 금리 민감도 ${scores.rateSensitivity}, 섹터 모멘텀 ${scores.sectorMomentum}, 사이클 적합도 ${scores.cycleFit}입니다. Hot CPI와 유가 상승 때문에 ${rateTone} ${sectorTone}`],
     ["정책 요인", `정책 영향 점수는 ${scores.policyImpact}입니다. ${policyTone}`],
+    ["최종 판단", finalMemo],
   ];
 
   memo.innerHTML = cards
@@ -3041,7 +3137,7 @@ function renderMyPage() {
     .map((ticker) => {
       const company = getCompany(ticker);
       const scores = companyScores(company);
-      const composite = calculateComposite(scores);
+      const composite = calculateComposite(scores, company);
       return `
         <article class="saved-company-card">
           <button class="saved-company-main" type="button" data-saved-ticker="${escapeHtml(company.ticker)}">
@@ -3086,8 +3182,8 @@ function render() {
   const company = getCompany();
   ensureRevaluation(company);
   const scores = companyScores(company);
-  const composite = calculateComposite(scores);
-  const baseComposite = calculateComposite(applyGrowthEvaluationFramework(company, company.scores));
+  const composite = calculateComposite(scores, company);
+  const baseComposite = calculateComposite(applyGrowthEvaluationFramework(company, company.scores), company);
   const delta = composite - baseComposite;
   const revision = revisions[company.ticker];
   const revaluationButton = document.querySelector("#applyRevaluation");

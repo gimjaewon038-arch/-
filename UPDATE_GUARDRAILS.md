@@ -59,6 +59,8 @@
 - `Composite Score`, `Company Factors`, `External Environment` 상세 설명은 점수 산식 설명이 아니라 실제 뉴스/지표 근거를 보여줘야 합니다.
 - 중소형 성장주는 현재 수익성만으로 판단하지 않고 회사의 장기 성장성, 수익성 전환 경로, 해당 분야의 구조적 성장성을 함께 설명합니다.
 - 평가 기준은 `SCORING_METHOD.md`를 따르며, 정기 업데이트 때 이 파일의 중소형 성장주 보정 원칙을 삭제하거나 무시하지 않습니다.
+- 종합 점수는 `Company Quality`, `News & Guidance Signal`, `Macro & Rates`, `Sector & Flow`, `Valuation Pressure` 관점을 유지합니다.
+- 상세 페이지 재평가 메모는 `핵심 판단`, `단기 관점`, `장기 관점`, `뉴스·공시 근거`, `거시경제 영향`, `섹터 흐름`, `상충 요인`, `최종 판단` 관점을 유지합니다.
 - 상세 카드 제목은 다음 표현을 유지합니다.
   - `뉴스·지표에서 확인한 근거`
   - `최종 판단`
@@ -100,7 +102,7 @@
 변경 후 최소한 다음을 확인합니다.
 
 ```bash
-rg -n "newsArticleModal|sidebarFilterChips|sidebarSavedFolders|hojae.savedFolders.v1|뉴스·지표에서 확인한 근거|최종 판단|rotation-board|sector-rank|SCORING_METHOD|중소형 성장주" index.html app.js styles.css UPDATE_GUARDRAILS.md SCORING_METHOD.md README.md
+rg -n "newsArticleModal|sidebarFilterChips|sidebarSavedFolders|hojae.savedFolders.v1|뉴스·지표에서 확인한 근거|최종 판단|rotation-board|sector-rank|SCORING_METHOD|중소형 성장주|Company Quality|News & Guidance Signal|Macro & Rates|Sector & Flow|Valuation Pressure|핵심 판단|단기 관점|장기 관점|뉴스·공시 근거|거시경제 영향|섹터 흐름|상충 요인" index.html app.js styles.css UPDATE_GUARDRAILS.md SCORING_METHOD.md README.md
 ```
 
 아래 문구가 `app.js`에 다시 생기면 실패로 봅니다.
