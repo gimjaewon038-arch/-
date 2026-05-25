@@ -798,6 +798,129 @@ def build_macro_state():
 
 
 def build_macro_reports():
+    def fallback_macro_reports():
+        return [
+            {
+                "name": "CPI",
+                "date": "2026-04",
+                "releaseDate": "2026-05-12",
+                "value": "3.8%",
+                "previous": "3.3%",
+                "consensus": "N/A",
+                "tone": "negative",
+                "verdict": "시장에 부담",
+                "reason": "BLS의 2026년 4월 CPI 발표에서 headline CPI가 전년 대비 3.8%로 재가속했습니다. 에너지와 주거비가 월간 상승에 기여해 금리 인하 기대와 장기 성장주 밸류에이션에는 부담입니다.",
+                "source": "BLS",
+            },
+            {
+                "name": "Core CPI",
+                "date": "2026-04",
+                "releaseDate": "2026-05-12",
+                "value": "2.8%",
+                "previous": "2.6%",
+                "consensus": "N/A",
+                "tone": "negative",
+                "verdict": "근원물가 재상승",
+                "reason": "식품·에너지를 제외한 Core CPI도 전년 대비 2.8%로 전월 2.6%보다 높아졌습니다. 서비스와 일부 재화 가격 압력이 남아 있어 고PER 성장주와 소형 성장주의 할인율 부담을 높입니다.",
+                "source": "BLS",
+            },
+            {
+                "name": "PPI",
+                "date": "2026-04",
+                "releaseDate": "2026-05-13",
+                "value": "6.0%",
+                "previous": "4.0%",
+                "consensus": "N/A",
+                "tone": "negative",
+                "verdict": "원가 압력 급등",
+                "reason": "BLS의 2026년 4월 PPI 발표에서 final demand 가격이 전년 대비 6.0% 상승했습니다. 에너지와 운송·도매 관련 비용 압력이 커져 가격 전가력이 약한 업종의 마진에는 부담입니다.",
+                "source": "BLS",
+            },
+            {
+                "name": "PCE",
+                "date": "2026-03",
+                "releaseDate": "2026-04-30",
+                "value": "3.5%",
+                "previous": "2.8%",
+                "consensus": "N/A",
+                "tone": "negative",
+                "verdict": "소비물가 부담",
+                "reason": "BEA의 2026년 3월 개인소득·지출 발표에서 PCE 가격지수가 전년 대비 3.5%로 높아졌습니다. 소비 지출이 늘어나는 가운데 물가 압력이 남아 Fed의 완화 기대를 제한합니다.",
+                "source": "BEA",
+            },
+            {
+                "name": "Core PCE",
+                "date": "2026-03",
+                "releaseDate": "2026-04-30",
+                "value": "3.2%",
+                "previous": "3.0%",
+                "consensus": "N/A",
+                "tone": "negative",
+                "verdict": "Fed 선호 물가 부담",
+                "reason": "BEA 기준 Core PCE는 전년 대비 3.2%로, Fed가 보는 기조적 물가 압력이 아직 목표보다 높다는 신호입니다. 금리 민감 성장주에는 외부 환경 할인 요인입니다.",
+                "source": "BEA",
+            },
+            {
+                "name": "Nonfarm Payrolls",
+                "date": "2026-04",
+                "releaseDate": "2026-05-08",
+                "value": "+115K",
+                "previous": "little net change",
+                "consensus": "N/A",
+                "tone": "mixed",
+                "verdict": "고용 완만한 증가",
+                "reason": "BLS의 2026년 4월 고용보고서에서 비농업 고용은 11만5000명 증가했습니다. 고용은 침체 우려를 낮추지만, 강한 수요와 물가가 동시에 남으면 금리 인하 기대를 제약할 수 있습니다.",
+                "source": "BLS",
+            },
+            {
+                "name": "Unemployment Rate",
+                "date": "2026-04",
+                "releaseDate": "2026-05-08",
+                "value": "4.3%",
+                "previous": "4.3%",
+                "consensus": "N/A",
+                "tone": "mixed",
+                "verdict": "고용 안정",
+                "reason": "실업률은 4.3%로 전월과 같았습니다. 급격한 경기 훼손 신호는 아니지만, 물가가 높은 상태에서는 Fed가 빠르게 완화하기 어려운 조합입니다.",
+                "source": "BLS",
+            },
+            {
+                "name": "Fed Funds",
+                "date": "2026-04",
+                "releaseDate": "2026-04-30",
+                "value": "3.50-3.75%",
+                "previous": "3.50-3.75%",
+                "consensus": "동결",
+                "tone": "mixed",
+                "verdict": "동결 장기화",
+                "reason": "Fed는 2026년 4월 말 회의 이후 정책금리 목표 범위를 3.50~3.75%로 유지했습니다. 물가 재상승 구간에서는 장기 성장주 할인율 부담이 남고, 은행·현금흐름 방어주는 상대적으로 방어적입니다.",
+                "source": "Federal Reserve",
+            },
+        ]
+
+    def usable_report(item):
+        return bool(item and item.get("name") and item.get("value") not in (None, "", "N/A", "확인 중"))
+
+    def report_key(name):
+        lower = (name or "").lower()
+        if lower == "cpi":
+            return "cpi"
+        if "core cpi" in lower:
+            return "core_cpi"
+        if "ppi" in lower:
+            return "ppi"
+        if lower == "pce" or "pce (index" in lower:
+            return "pce"
+        if "core pce" in lower:
+            return "core_pce"
+        if "payroll" in lower:
+            return "payrolls"
+        if "unemployment" in lower:
+            return "unemployment"
+        if "fed" in lower or "fomc" in lower:
+            return "fed"
+        return lower
+
     reports = []
 
     def estimated_release_date(name, observation_date):
@@ -912,7 +1035,18 @@ def build_macro_reports():
             reports.append(item)
     if fomc:
         reports.append(fomc)
-    return reports
+
+    fallback_by_key = {report_key(item.get("name")): item for item in fallback_macro_reports()}
+    merged = {}
+    for item in reports:
+        if usable_report(item):
+            merged[report_key(item.get("name"))] = item
+    for key, item in fallback_by_key.items():
+        if key not in merged:
+            merged[key] = item
+
+    ordered_keys = ["cpi", "core_cpi", "ppi", "pce", "core_pce", "payrolls", "unemployment", "fed"]
+    return [merged[key] for key in ordered_keys if key in merged]
 
 
 def fetch_fomc_next_meeting():

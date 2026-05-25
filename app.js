@@ -214,58 +214,99 @@ let macroState = {
 const defaultMacroReports = [
   {
     name: "CPI",
-    date: "N/A",
-    releaseDate: "N/A",
-    value: "N/A",
-    previous: "N/A",
+    date: "2026-04",
+    releaseDate: "2026-05-12",
+    value: "3.8%",
+    previous: "3.3%",
     consensus: "N/A",
-    tone: "mixed",
-    verdict: "대시보드 연결 필요",
-    reason: "로컬/오프라인 환경에서는 최신 CPI/Core CPI/PPI/고용/Fed 요약이 비어 있을 수 있습니다. `/api/dashboard` 연결 시 자동 갱신됩니다.",
+    tone: "negative",
+    verdict: "시장에 부담",
+    reason: "BLS의 2026년 4월 CPI 발표에서 headline CPI가 전년 대비 3.8%로 재가속했습니다. 에너지와 주거비가 월간 상승에 기여해 금리 인하 기대와 장기 성장주 밸류에이션에는 부담입니다.",
+    source: "BLS",
   },
   {
     name: "Core CPI",
-    date: "N/A",
-    releaseDate: "N/A",
-    value: "N/A",
-    previous: "N/A",
+    date: "2026-04",
+    releaseDate: "2026-05-12",
+    value: "2.8%",
+    previous: "2.6%",
     consensus: "N/A",
-    tone: "mixed",
-    verdict: "대시보드 연결 필요",
-    reason: "근원 물가는 금리 경로와 성장주 할인율에 직접적인 영향을 주므로, 최신 관측치를 우선 반영합니다(대시보드 자동 갱신).",
+    tone: "negative",
+    verdict: "근원물가 재상승",
+    reason: "식품·에너지를 제외한 Core CPI도 전년 대비 2.8%로 전월 2.6%보다 높아졌습니다. 서비스와 일부 재화 가격 압력이 남아 있어 고PER 성장주와 소형 성장주의 할인율 부담을 높입니다.",
+    source: "BLS",
   },
   {
-    name: "PPI (Index YoY)",
-    date: "N/A",
-    releaseDate: "N/A",
-    value: "N/A",
-    previous: "N/A",
+    name: "PPI",
+    date: "2026-04",
+    releaseDate: "2026-05-13",
+    value: "6.0%",
+    previous: "4.0%",
+    consensus: "N/A",
+    tone: "negative",
+    verdict: "원가 압력 급등",
+    reason: "BLS의 2026년 4월 PPI 발표에서 final demand 가격이 전년 대비 6.0% 상승했습니다. 에너지와 운송·도매 관련 비용 압력이 커져 가격 전가력이 약한 업종의 마진에는 부담입니다.",
+    source: "BLS",
+  },
+  {
+    name: "PCE",
+    date: "2026-03",
+    releaseDate: "2026-04-30",
+    value: "3.5%",
+    previous: "2.8%",
+    consensus: "N/A",
+    tone: "negative",
+    verdict: "소비물가 부담",
+    reason: "BEA의 2026년 3월 개인소득·지출 발표에서 PCE 가격지수가 전년 대비 3.5%로 높아졌습니다. 소비 지출이 늘어나는 가운데 물가 압력이 남아 Fed의 완화 기대를 제한합니다.",
+    source: "BEA",
+  },
+  {
+    name: "Core PCE",
+    date: "2026-03",
+    releaseDate: "2026-04-30",
+    value: "3.2%",
+    previous: "3.0%",
+    consensus: "N/A",
+    tone: "negative",
+    verdict: "Fed 선호 물가 부담",
+    reason: "BEA 기준 Core PCE는 전년 대비 3.2%로, Fed가 보는 기조적 물가 압력이 아직 목표보다 높다는 신호입니다. 금리 민감 성장주에는 외부 환경 할인 요인입니다.",
+    source: "BEA",
+  },
+  {
+    name: "Nonfarm Payrolls",
+    date: "2026-04",
+    releaseDate: "2026-05-08",
+    value: "+115K",
+    previous: "little net change",
     consensus: "N/A",
     tone: "mixed",
-    verdict: "대시보드 연결 필요",
-    reason: "PPI는 원가 압력/마진 전망과 연결해 해석합니다(대시보드 자동 갱신).",
+    verdict: "고용 완만한 증가",
+    reason: "BLS의 2026년 4월 고용보고서에서 비농업 고용은 11만5000명 증가했습니다. 고용은 침체 우려를 낮추지만, 강한 수요와 물가가 동시에 남으면 금리 인하 기대를 제약할 수 있습니다.",
+    source: "BLS",
   },
   {
     name: "Unemployment Rate",
-    date: "N/A",
-    releaseDate: "N/A",
-    value: "N/A",
-    previous: "N/A",
+    date: "2026-04",
+    releaseDate: "2026-05-08",
+    value: "4.3%",
+    previous: "4.3%",
     consensus: "N/A",
     tone: "mixed",
-    verdict: "대시보드 연결 필요",
-    reason: "고용은 연착륙/침체 확률과 소비 여력을 가늠하는 핵심 지표입니다(대시보드 자동 갱신).",
+    verdict: "고용 안정",
+    reason: "실업률은 4.3%로 전월과 같았습니다. 급격한 경기 훼손 신호는 아니지만, 물가가 높은 상태에서는 Fed가 빠르게 완화하기 어려운 조합입니다.",
+    source: "BLS",
   },
   {
     name: "Fed Funds",
-    date: "N/A",
-    releaseDate: "N/A",
-    value: "N/A",
-    previous: "N/A",
-    consensus: "N/A",
+    date: "2026-04",
+    releaseDate: "2026-04-30",
+    value: "3.50-3.75%",
+    previous: "3.50-3.75%",
+    consensus: "동결",
     tone: "mixed",
-    verdict: "대시보드 연결 필요",
-    reason: "정책금리 레벨과 경로는 external environment(금리 민감도·정책 영향) 점수에 연결됩니다.",
+    verdict: "동결 장기화",
+    reason: "Fed는 2026년 4월 말 회의 이후 정책금리 목표 범위를 3.50~3.75%로 유지했습니다. 물가 재상승 구간에서는 장기 성장주 할인율 부담이 남고, 은행·현금흐름 방어주는 상대적으로 방어적입니다.",
+    source: "Federal Reserve",
   },
 ];
 
@@ -2066,7 +2107,17 @@ function renderMacro(containerId = "#macroGrid") {
 }
 
 function hasUsableMacroReports(items) {
-  return Array.isArray(items) && items.some((item) => item && item.value && item.value !== "N/A" && item.value !== "확인 중");
+  if (!Array.isArray(items) || items.length < 5) return false;
+  const usable = items.filter((item) => item && item.name && item.value && item.value !== "N/A" && item.value !== "확인 중");
+  if (usable.length < 5) return false;
+  const names = usable.map((item) => String(item.name).toLowerCase());
+  const hasCpi = names.some((name) => name === "cpi");
+  const hasCoreCpi = names.some((name) => name.includes("core cpi"));
+  const hasPpi = names.some((name) => name.includes("ppi"));
+  const hasPce = names.some((name) => name.includes("pce"));
+  const hasLabor = names.some((name) => name.includes("payroll") || name.includes("unemployment"));
+  const hasFed = names.some((name) => name.includes("fed") || name.includes("fomc"));
+  return hasCpi && hasCoreCpi && hasPpi && hasPce && hasLabor && hasFed;
 }
 
 function hasUsableMarketNews(items) {
