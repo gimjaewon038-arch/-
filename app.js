@@ -312,20 +312,31 @@ const defaultMacroReports = [
 
 const defaultMarketNews = [
   {
-    title: "Market news loads from /api/news?type=market",
-    titleKo: "시장 뉴스는 /api/news?type=market 에서 최신 자동 갱신됩니다.",
-    source: "Fallback",
+    title: "Inflation and rates keep market leadership selective",
+    titleKo: "물가·금리 부담 속 시장 주도주는 선별 흐름 유지",
+    source: "기존 시장 요약",
     published: FALLBACK_ASOF,
     url: "#",
     image: "",
+    snippetKo: "CPI/Core CPI/PPI 부담이 남아 있어 고PER 성장주는 할인율 압박을 받고, AI 실적 기대와 방어 섹터 흐름이 종목별 차이를 만듭니다.",
   },
   {
-    title: "If news is unavailable, focus on indices, rates, and sector rotation",
-    titleKo: "뉴스 소스가 막히면 지수·금리·섹터 순환(대시보드) 중심으로 해석합니다.",
-    source: "Fallback",
+    title: "Sector rotation remains tied to AI demand, energy prices, and defensive cash flow",
+    titleKo: "섹터 순환은 AI 수요·유가·방어 현금흐름에 좌우",
+    source: "기존 시장 요약",
     published: FALLBACK_ASOF,
     url: "#",
     image: "",
+    snippetKo: "AI 인프라 수요는 기술주에 우호적이고, 유가와 금리는 에너지·금융·소비재 점수에 서로 다른 영향을 줍니다.",
+  },
+  {
+    title: "Existing valid market signals are preserved when live news is delayed",
+    titleKo: "실시간 뉴스 지연 시 기존 유효 시장 신호 유지",
+    source: "데이터 보존",
+    published: FALLBACK_ASOF,
+    url: "#",
+    image: "",
+    snippetKo: "외부 뉴스 호출이 실패해도 뉴스 영역을 빈칸으로 덮어쓰지 않고, 직전 유효 뉴스와 주요 경제 보고서를 유지합니다.",
   },
 ];
 

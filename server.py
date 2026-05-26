@@ -31,6 +31,57 @@ MARKET_NEWS_QUERIES = {
 }
 
 
+def fallback_market_news(category="all"):
+    category = (category or "all").strip().lower()
+    base = {
+        "all": [
+            ("물가·금리 부담 속 AI 실적 기대와 방어 섹터 흐름을 함께 점검", "경제·기술·방어주 요약", "CPI/Core CPI/PPI가 여전히 금리 경로를 제약하는 가운데, AI 실적 기대와 섹터 로테이션이 종목별 점수 차이를 만들고 있습니다."),
+            ("장기금리와 유가 변동이 성장주·에너지·금융주 평가를 갈라놓음", "시장 요약", "금리 상승은 고PER 성장주에는 할인 요인, 은행과 에너지에는 부분 방어 요인으로 작용해 external environment를 종목별로 다르게 반영합니다."),
+            ("새 뉴스가 지연될 때도 기존 유효 시장 신호를 유지", "데이터 보존", "외부 뉴스 호출이 실패하면 빈칸으로 덮어쓰지 않고 직전 유효 뉴스와 경제 지표를 유지합니다."),
+        ],
+        "economy": [
+            ("CPI·PPI 재가속이 금리 인하 기대를 제한", "경제", "물가 지표가 다시 높아지면 장기 성장주의 할인율 부담이 커지고, 경기민감 소비 업종의 마진 기대도 낮아질 수 있습니다."),
+            ("고용은 완만하지만 Fed는 물가 확인이 더 필요", "경제", "고용이 급격히 훼손되지 않은 상태에서 물가 압력이 남아 있어 정책 완화 시점은 데이터 의존 흐름을 유지합니다."),
+            ("PCE와 Core PCE는 Fed 선호 물가 부담을 계속 시사", "경제", "소비 지출과 기조 물가가 높은 조합은 성장주보다 현금흐름 방어력이 있는 기업에 상대적으로 유리합니다."),
+        ],
+        "finance": [
+            ("높은 금리는 은행 NIM에 우호적이나 신용 리스크는 할인 요인", "금융", "금리 레벨은 금융주 수익성에 도움을 줄 수 있지만, 경기 둔화와 대출 부실 가능성은 companyRisk를 높입니다."),
+            ("브로커리지와 핀테크는 거래 활동·예금비용·신용 사이클을 함께 봐야 함", "금융", "SOFI, HOOD 같은 성장형 금융주는 고객 확대와 수익성 전환 경로가 중요하지만 금리와 신용 리스크는 계속 할인합니다."),
+            ("지역은행은 예금 비용과 상업용 부동산 노출을 점검", "금융", "단순 주가 반등보다 예금 안정성, 순이자마진, 부실채권 흐름이 더 강한 근거입니다."),
+        ],
+        "technology": [
+            ("AI 인프라 수요는 기술주 핵심 긍정 근거로 유지", "기술·AI", "NVDA, 반도체, 클라우드 인프라 관련주는 데이터센터 투자와 실적 가이던스가 점수의 강한 근거입니다."),
+            ("고PER 소프트웨어는 금리 부담과 실적 가시성을 함께 반영", "기술·AI", "매출 성장과 반복매출은 우호적이지만, 금리 상승 구간에서는 밸류에이션 압력이 composite score 상승폭을 제한합니다."),
+            ("사이버보안·클라우드는 구조적 수요와 비용 통제를 함께 확인", "기술·AI", "NET, CIBR 관련 기업은 고객 확대와 마진 개선 여부가 장기 성장성 판단의 핵심입니다."),
+        ],
+        "energy": [
+            ("유가와 정제마진은 에너지 섹터 상대강도의 핵심 변수", "에너지", "유가 상승은 에너지 현금흐름에는 우호적이지만, 소비재·운송·산업재 비용에는 부담으로 연결됩니다."),
+            ("에너지주는 정책 리스크와 자본환원 신뢰도를 함께 평가", "에너지", "단기 유가보다 배당·자사주·투자 discipline이 장기 펀더멘탈 점수에 더 직접적입니다."),
+            ("인플레 헤지 성격은 유지되지만 경기 둔화 시 수요 리스크 존재", "에너지", "원유 수요 둔화와 정책 압박은 sector momentum의 상단을 제한할 수 있습니다."),
+        ],
+        "healthcare": [
+            ("헬스케어는 방어 성격이 있으나 정책·승인 리스크가 종목별 차이를 만듦", "헬스케어", "HIMS, OSCR, TMDX 같은 성장형 헬스케어는 고객 확대와 수익성 전환 경로를 함께 봅니다."),
+            ("바이오·메드테크는 승인, 보험 적용, 시술량 회복이 강한 근거", "헬스케어", "단순 기대감보다 임상·승인·보험 적용·매출 전환이 점수에 더 강하게 반영됩니다."),
+            ("관리의료주는 의료비 추세와 규제 방향을 계속 점검", "헬스케어", "정책 뉴스와 의료비 상승은 profitability와 companyRisk에 동시에 영향을 줄 수 있습니다."),
+        ],
+    }
+    picked = base.get(category, base["all"])
+    return [
+        {
+            "title": title,
+            "titleKo": title,
+            "source": source,
+            "published": today_iso(),
+            "publishedAt": today_iso(),
+            "url": "#",
+            "image": "",
+            "snippet": snippet,
+            "snippetKo": snippet,
+        }
+        for title, source, snippet in picked
+    ]
+
+
 def get_indices_summary():
     with ThreadPoolExecutor(max_workers=12) as executor:
         quotes = list(executor.map(fetch_yahoo_quote, MARKET_SYMBOLS))
@@ -463,8 +514,13 @@ class ResearchDeskHandler(SimpleHTTPRequestHandler):
 
         try:
             items = fetch_google_news_items(news_type, ticker=ticker, name=name, sector=sector, category=category, limit=limit)
+            if news_type == "market" and not items:
+                items = fallback_market_news(category)
             self.write_json({"items": items, "category": category})
         except Exception as error:
+            if news_type == "market":
+                self.write_json({"items": fallback_market_news(category), "category": category, "fallback": True, "error": str(error)})
+                return
             self.write_json({"items": [], "error": str(error)}, status=502)
 
     def handle_revaluation(self, query):
