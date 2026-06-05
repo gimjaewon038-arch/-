@@ -1,7 +1,7 @@
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote_plus, urlparse
 from urllib.request import Request, urlopen
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError
 import csv
 import html
 import json
@@ -606,7 +606,7 @@ class ResearchDeskHandler(SimpleHTTPRequestHandler):
 
     def handle_universe(self):
         global UNIVERSE_CACHE
-        if UNIVERSE_CACHE is None:
+        if UNIVERSE_CACHE is None or len(UNIVERSE_CACHE) < 1000:
             nasdaq = fetch_nasdaq_listed_universe()
             sp500 = fetch_sp500_universe()
             russell = fetch_russell2000_universe()
@@ -623,7 +623,9 @@ class ResearchDeskHandler(SimpleHTTPRequestHandler):
                         merged[ticker]["sector"] = item["sector"]
                     if not merged[ticker].get("industry") and item.get("industry"):
                         merged[ticker]["industry"] = item["industry"]
-            UNIVERSE_CACHE = sorted(merged.values(), key=lambda item: item["ticker"])
+            next_cache = sorted(merged.values(), key=lambda item: item["ticker"])
+            if UNIVERSE_CACHE is None or len(next_cache) >= len(UNIVERSE_CACHE) or len(next_cache) >= 1000:
+                UNIVERSE_CACHE = next_cache
         self.write_json({"items": UNIVERSE_CACHE, "count": len(UNIVERSE_CACHE)})
 
     def handle_price(self, query):
@@ -1229,27 +1231,202 @@ def build_market_brief(macro_state, sector_strength, indices_summary):
     ]
 
 
+def fallback_macro_state():
+    return {
+        "fedFunds": {
+            "label": "Fed Funds",
+            "value": "3.50-3.75%",
+            "trend": "직전 유효값",
+            "interpretation": "정책금리가 높게 유지되면 장기 성장주 할인율 부담이 커지고, 금융/현금흐름 방어주에는 상대적으로 우호적일 수 있습니다.",
+            "asOf": "2026-04-30",
+            "source": "Federal Reserve",
+        },
+        "tenYear": {
+            "label": "10Y Treasury",
+            "value": "데이터 확인 중",
+            "trend": "직전 유효값 유지",
+            "interpretation": "장기금리는 고PER 성장주와 소형 성장주의 밸류에이션 민감도를 판단하는 핵심 변수입니다.",
+            "asOf": today_iso(),
+            "source": "Yahoo Finance/FRED fallback",
+        },
+        "cpi": {
+            "label": "CPI YoY",
+            "value": "3.8%",
+            "trend": "직전 유효값",
+            "interpretation": "물가가 예상보다 끈적하면 금리 인하 기대가 늦춰져 성장주에는 부담, 인플레 헤지/에너지에는 일부 우호적으로 작용할 수 있습니다.",
+            "asOf": "2026-05-12",
+            "source": "BLS",
+        },
+        "ism": {
+            "label": "Cycle/Oil",
+            "value": "유가·경기 확인",
+            "trend": "직전 유효값 유지",
+            "interpretation": "유가·경기 민감 변수는 에너지/원자재에는 우호적일 수 있지만 소비재·운송·마진 민감 업종에는 부담이 될 수 있습니다.",
+            "asOf": today_iso(),
+            "source": "Market fallback",
+        },
+    }
+
+
+def fallback_dashboard_macro_reports():
+    return [
+        {
+            "name": "CPI",
+            "date": "2026-04",
+            "releaseDate": "2026-05-12",
+            "value": "3.8%",
+            "previous": "3.3%",
+            "consensus": "N/A",
+            "tone": "negative",
+            "verdict": "시장에 부담",
+            "reason": "직전 유효 CPI 발표값을 유지합니다. 물가 재가속은 금리 인하 기대와 장기 성장주 밸류에이션에 부담입니다.",
+            "source": "BLS fallback",
+        },
+        {
+            "name": "Core CPI",
+            "date": "2026-04",
+            "releaseDate": "2026-05-12",
+            "value": "2.8%",
+            "previous": "2.6%",
+            "consensus": "N/A",
+            "tone": "negative",
+            "verdict": "근원물가 재상승",
+            "reason": "직전 유효 Core CPI 발표값을 유지합니다. 서비스 물가 압력은 고PER 성장주의 할인율 부담을 높입니다.",
+            "source": "BLS fallback",
+        },
+        {
+            "name": "PPI",
+            "date": "2026-04",
+            "releaseDate": "2026-05-13",
+            "value": "6.0%",
+            "previous": "4.0%",
+            "consensus": "N/A",
+            "tone": "negative",
+            "verdict": "원가 압력 급등",
+            "reason": "직전 유효 PPI 발표값을 유지합니다. 생산자물가 상승은 가격 전가력이 약한 업종의 마진에 부담입니다.",
+            "source": "BLS fallback",
+        },
+        {
+            "name": "PCE",
+            "date": "2026-03",
+            "releaseDate": "2026-04-30",
+            "value": "3.5%",
+            "previous": "2.8%",
+            "consensus": "N/A",
+            "tone": "negative",
+            "verdict": "소비물가 부담",
+            "reason": "직전 유효 PCE 발표값을 유지합니다. Fed 선호 물가 압력이 남아 정책 완화 기대를 제한합니다.",
+            "source": "BEA fallback",
+        },
+        {
+            "name": "Core PCE",
+            "date": "2026-03",
+            "releaseDate": "2026-04-30",
+            "value": "3.2%",
+            "previous": "3.0%",
+            "consensus": "N/A",
+            "tone": "negative",
+            "verdict": "Fed 선호 물가 부담",
+            "reason": "직전 유효 Core PCE 발표값을 유지합니다. 기조 물가가 목표보다 높아 성장주 외부환경에는 할인 요인입니다.",
+            "source": "BEA fallback",
+        },
+        {
+            "name": "Nonfarm Payrolls",
+            "date": "2026-04",
+            "releaseDate": "2026-05-08",
+            "value": "+115K",
+            "previous": "N/A",
+            "consensus": "N/A",
+            "tone": "mixed",
+            "verdict": "고용 완만한 증가",
+            "reason": "직전 유효 고용 발표값을 유지합니다. 고용은 침체 우려를 낮추지만 물가가 높으면 금리 인하 기대는 제한됩니다.",
+            "source": "BLS fallback",
+        },
+        {
+            "name": "Unemployment Rate",
+            "date": "2026-04",
+            "releaseDate": "2026-05-08",
+            "value": "4.3%",
+            "previous": "4.3%",
+            "consensus": "N/A",
+            "tone": "mixed",
+            "verdict": "고용 안정",
+            "reason": "직전 유효 실업률을 유지합니다. 급격한 경기 훼손은 아니지만 Fed가 빠르게 완화하기 어려운 조합입니다.",
+            "source": "BLS fallback",
+        },
+        {
+            "name": "Fed Funds",
+            "date": "2026-04",
+            "releaseDate": "2026-04-30",
+            "value": "3.50-3.75%",
+            "previous": "3.50-3.75%",
+            "consensus": "동결",
+            "tone": "mixed",
+            "verdict": "동결 장기화",
+            "reason": "직전 유효 정책금리 범위를 유지합니다. 높은 정책금리는 성장주 할인율 부담과 금융주 NIM 방어 요인을 동시에 만듭니다.",
+            "source": "Federal Reserve fallback",
+        },
+    ]
+
+
+def fallback_sector_strength():
+    items = [
+        {"etf": "XLK", "name": "Technology", "rate": "High", "relative": 68, "cycle": "AI·반도체 실적 기대 우위"},
+        {"etf": "XLE", "name": "Energy", "rate": "Low", "relative": 65, "cycle": "유가 민감 업종 방어"},
+        {"etf": "XLF", "name": "Financials", "rate": "Mixed", "relative": 58, "cycle": "금리 레벨은 우호, 신용 리스크는 점검"},
+        {"etf": "XLV", "name": "Healthcare", "rate": "Low", "relative": 54, "cycle": "방어 성격 유지"},
+        {"etf": "XLY", "name": "Consumer Discretionary", "rate": "High", "relative": 44, "cycle": "금리·소비 둔화 민감"},
+        {"etf": "ARKK", "name": "High Growth", "rate": "Very High", "relative": 42, "cycle": "고PER 성장주 할인율 부담"},
+    ]
+    return {
+        "summary": f"{today_iso()} 기준 외부 ETF 응답 지연으로 직전 유효 섹터 판단을 유지합니다. Technology, Energy 상대 강세와 High Growth, Consumer Discretionary 부담을 함께 봅니다.",
+        "items": items,
+    }
+
+
+def fallback_indices_summary():
+    return "외부 시세 응답 지연으로 직전 유효 시장 요약을 유지합니다. 공포·탐욕, 장기금리, VIX, QQQ, IWM, Oil 흐름을 함께 점검합니다."
+
+
+def with_timeout(label, timeout_seconds, loader, fallback):
+    executor = ThreadPoolExecutor(max_workers=1)
+    future = executor.submit(loader)
+    try:
+        return future.result(timeout=timeout_seconds)
+    except FutureTimeoutError:
+        return fallback() if callable(fallback) else fallback
+    except Exception:
+        return fallback() if callable(fallback) else fallback
+    finally:
+        executor.shutdown(wait=False, cancel_futures=True)
+
+
 def get_dashboard_payload():
     now = time.time()
     cached_payload = DASHBOARD_CACHE.get("payload")
     if cached_payload and DASHBOARD_CACHE.get("expiresAt", 0) > now:
         return cached_payload
 
-    # Build indices summary using the same logic as /api/indices but cheaper.
-    with ThreadPoolExecutor(max_workers=12) as executor:
-        quotes = list(executor.map(fetch_yahoo_quote, MARKET_SYMBOLS))
-    fear_greed = fetch_fear_greed()
-    indices_summary = build_market_summary(quotes, fear_greed)
+    def load_indices_summary():
+        with ThreadPoolExecutor(max_workers=12) as executor:
+            quotes = list(executor.map(fetch_yahoo_quote, MARKET_SYMBOLS))
+        fear_greed = fetch_fear_greed()
+        return build_market_summary(quotes, fear_greed)
 
-    macro_state = build_macro_state()
-    macro_reports = build_macro_reports()
-    sector_strength = build_sector_strength()
+    stale = cached_payload or {}
+    indices_summary = with_timeout("indices_summary", 14, load_indices_summary, lambda: stale.get("marketSummary") or fallback_indices_summary())
+    macro_state = with_timeout("macro_state", 12, build_macro_state, lambda: stale.get("macroState") or fallback_macro_state())
+    macro_reports = with_timeout("macro_reports", 18, build_macro_reports, lambda: stale.get("macroReports") or fallback_dashboard_macro_reports())
+    if not macro_reports or len(macro_reports) < 5:
+        macro_reports = fallback_dashboard_macro_reports()
+    sector_strength = with_timeout("sector_strength", 18, build_sector_strength, lambda: stale.get("sectors") or fallback_sector_strength())
     brief_cards = build_market_brief(macro_state, sector_strength, indices_summary)
 
     payload = {
         "asOf": today_iso(),
         "macroState": macro_state,
         "macroReports": macro_reports,
+        "marketSummary": indices_summary,
         "marketBriefCards": brief_cards,
         "sectors": {"summary": sector_strength.get("summary"), "items": sector_strength.get("items", [])},
     }
