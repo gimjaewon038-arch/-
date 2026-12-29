@@ -452,7 +452,23 @@ def build_revaluation_narrative(ticker, name, sector, company_news, related_news
     }
 
 
+# Only these static files are public. Paths are compared undecoded, so encoded or
+# traversal variants, dotfiles, and server sources never reach the filesystem.
+PUBLIC_PATHS = {"/", "/index.html", "/app.js", "/styles.css"}
+
+
 class ResearchDeskHandler(SimpleHTTPRequestHandler):
+    def send_head(self):
+        # Shared by GET and HEAD in SimpleHTTPRequestHandler.
+        if self.path.split("?", 1)[0].split("#", 1)[0] not in PUBLIC_PATHS:
+            self.send_error(404)
+            return None
+        return super().send_head()
+
+    def list_directory(self, path):
+        self.send_error(404)
+        return None
+
     def end_headers(self):
         parsed = urlparse(self.path)
         if parsed.path in {"/", "/index.html"} or parsed.path.endswith((".html", ".js", ".css")) or parsed.path.startswith("/api/"):
